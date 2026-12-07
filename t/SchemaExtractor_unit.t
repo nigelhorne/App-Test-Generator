@@ -861,6 +861,42 @@ END_PM
 		'a whole-condition `unless` guard still yields its bound');
 };
 
+subtest 'a compound numeric guard yields no inferred bound' => sub {
+	my $src = <<'END_PM';
+package NumberModule;
+
+=head2 carry_negative
+
+=head4 input
+
+	{ mon => { type => 'number', optional => 0 } }
+
+=head4 output
+
+	{ type => 'number' }
+
+=cut
+
+sub carry_negative {
+	my ($mon) = @_;
+	my $carry = int($mon / 12);
+	$carry-- if $mon % 12 && $mon < 0;
+	return $carry;
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src);
+	my $e = App::Test::Generator::SchemaExtractor->new(input_file => $pm);
+	my $schemas = $e->extract_all(no_write => 1);
+	my $mon = $schemas->{carry_negative}{input}{mon};
+
+	ok(!exists($mon->{min}), 'the && comparison is not a minimum');
+	ok(!exists($mon->{max}), 'and not a maximum');
+	is($mon->{type}, 'number', 'the arithmetic still marks the field as a number');
+};
+
 # ==================================================================
 # Provenance regression: every extracted parameter says where its type
 # came from, and the removed flags cannot come back.

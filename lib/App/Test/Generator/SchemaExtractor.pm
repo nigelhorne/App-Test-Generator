@@ -7511,6 +7511,24 @@ sub _extract_error_constraints {
 			$constraint = '== 0';
 		}
 
+		# Only a guard that is exactly one comparison enforces a bound;
+		# an operand of a compound condition does not.
+		if($condition =~ /^\s*\$$param\s*(<=|<|>=|>)\s*(-?\d+)\s*$/) {
+			my ($op, $num) = ($1, $2);
+
+			$$p->{optional} = 0;
+			if($op eq '<=') {
+				$$p->{min} = $num + 1;
+			} elsif($op eq '<') {
+				$$p->{min} = $num;
+			} elsif($op eq '>=') {
+				$$p->{max} = $num - 1;
+			} else {
+				$$p->{max} = $num;
+			}
+			$self->_log("  ERROR: $param normalized constraint from '$op $num'");
+		}
+
 		# Store results
 		push @{ $$p->{_invalid} }, $constraint if $constraint;
 		push @{ $$p->{_errors}  }, $message if defined $message;
@@ -7521,25 +7539,6 @@ sub _extract_error_constraints {
 		);
 	}
 
-	# Numeric comparison with literal
-	if ($code =~ /\b\Q$param\E\s*(<=|<|>=|>)\s*(-?\d+)/) {
-		my ($op, $num) = ($1, $2);
-
-		# Mark required
-		$$p->{optional} = 0;
-
-		if ($op eq '<=') {
-			$$p->{min} = $num + 1;
-		} elsif ($op eq '<') {
-			$$p->{min} = $num;
-		} elsif ($op eq '>=') {
-			$$p->{max} = $num - 1;
-		} elsif ($op eq '>') {
-			$$p->{max} = $num;
-		}
-
-		$self->_log("  ERROR: $param normalized constraint from '$op $num'");
-	}
 }
 
 # --------------------------------------------------
@@ -8417,6 +8416,25 @@ sub _record_length_constraint {
 	}
 }
 
+# Whether the comparison at [$start, $end) shares its statement with an
+# && or || operator.  A comparison that is only one operand of a compound
+# condition enforces no bound of its own: the negative-month fix-up
+# `$carry-- if $mon % 12 && $mon < 0` adjusts a month, it does not say the
+# month is at most -1.
+sub _comparison_is_compound {
+	my ($code, $start, $end) = @_;
+
+	my $before = substr($code, 0, $start);
+	my $from = 0;
+	for my $separator (';', '{', '}') {
+		my $at = rindex($before, $separator);
+		$from = $at if $at > $from;
+	}
+	my ($tail) = substr($code, $end) =~ /\A([^;{}]*)/;
+
+	return (substr($code, $from, $end - $from) . ($tail // '')) =~ /&&|\|\||\s(?:and|or)\s/ ? 1 : 0;
+}
+
 # Return ($op, $value) when a guard condition is exactly one length
 # comparison, or an empty list when the comparison is only one operand of a
 # compound condition.  A compound condition enforces no bound of its own:
@@ -8569,21 +8587,24 @@ sub _analyze_parameter_constraints {
 		$self->_log("  CODE: $param length constraint from $guard block: $op $rhs");
 	}
 
-	# Numeric range checks (only if NOT part of error guard)
-	if (
-		!$guarded
-		&& $code =~ /\$$param\s*([<>]=?)\s*([+-]?(?:\d+\.?\d*|\.\d+))/
-	) {
-		my ($op, $val) = ($1, $2);
-		$p->{type} ||= looks_like_number($val) ? 'number' : 'integer';
+	# Numeric range checks (only if NOT part of error guard).  A comparison
+	# that is one operand of a compound condition is skipped for the same
+	# reason a compound length guard is: it names a case the code
+	# distinguishes, not a bound it enforces.
+	if(!$guarded) {
+		while ($code =~ /\$$param\s*([<>]=?)\s*([+-]?(?:\d+\.?\d*|\.\d+))/g) {
+			my ($op, $val) = ($1, $2);
+			next if _comparison_is_compound($code, $-[0], $+[0]);
+			$p->{type} ||= looks_like_number($val) ? 'number' : 'integer';
 
-		if ($op eq '<' || $op eq '<=') {
-			# Only set max if it tightens the range
-			my $max = ($op eq '<') ? $val - 1 : $val;
-			$p->{max} = $max if !defined($p->{max}) || $max < $p->{max};
-		} elsif ($op eq '>' || $op eq '>=') {
-			my $min = ($op eq '>') ? $val + 1 : $val;
-			$p->{min} = $min if !defined($p->{min}) || $min > $p->{min};
+			if ($op eq '<' || $op eq '<=') {
+				# Only set max if it tightens the range
+				my $max = ($op eq '<') ? $val - 1 : $val;
+				$p->{max} = $max if !defined($p->{max}) || $max < $p->{max};
+			} elsif ($op eq '>' || $op eq '>=') {
+				my $min = ($op eq '>') ? $val + 1 : $val;
+				$p->{min} = $min if !defined($p->{min}) || $min > $p->{min};
+			}
 		}
 	}
 
