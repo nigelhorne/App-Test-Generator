@@ -3505,7 +3505,7 @@ Approximate LCSAJ segments: 3<br>
 </span><span class=""> 3164: 	my %targets;
 </span><span class=""> 3165: 	foreach my $fd (readdir($dh)) {
 </span><span class=""> 3166: 		next if($fd =~ /^\./);
-</span><span class=""> 3167: 		my $target = readlink(&quot;/proc/self/fd/$fd&quot;) // &#39;unknown&#39;;
+</span><span class=""> 3167: 		my $target = readlink(&quot;/proc/self/fd/$fd&quot;) // _fd_identity(&quot;/proc/self/fd/$fd&quot;);
 </span><span class=""> 3168: 		# socket:[12345] and pipe:[12345] differ on every open
 </span><span class=""> 3169: 		$target =~ s/:\[\d+\]$//;
 </span><span class=""> 3170: 		$targets{$target}++;
@@ -3515,314 +3515,328 @@ Approximate LCSAJ segments: 3<br>
 </span><span class=""> 3174: 	return \%targets;
 </span><span class=""> 3175: }
 </span><span class=""> 3176: 
-</span><span class=""> 3177: # The targets that gained descriptors between two _open_fds() snapshots.
-</span><span class=""> 3178: # The first descriptor ever opened on a target is not a leak: an object that
-</span><span class=""> 3179: # opens its log file or its connection on first use and keeps it is holding a
-</span><span class=""> 3180: # resource, not losing one.  A leak opens the same thing again, so a target
-</span><span class=""> 3181: # that gains a descriptor a second time is reported, as is anything beyond a
-</span><span class=""> 3182: # handful of distinct targets (a new temporary file leaked on every call).
-</span><span class=""> 3183: sub _leaked_fds
-</span><span class=""> 3184: {
-</span><span class=""> 3185: 	my ($before, $after) = @_;
-</span><span class=""> 3186: 
-</span><span class=""> 3187: 	my @leaked;
-</span><span class=""> 3188: 	foreach my $target (sort keys %{$after}) {
-</span><span class=""> 3189: 		my $was = $before-&gt;{$target} // 0;
-</span><span class=""> 3190: 		next if($after-&gt;{$target} &lt;= $was);
-</span><span class=""> 3191: 		if(($was == 0) &amp;&amp; ($after-&gt;{$target} == 1) &amp;&amp; !$fds_held{$target} &amp;&amp; (scalar(keys %fds_held) &lt; 8)) {
-</span><span class=""> 3192: 			$fds_held{$target} = 1;
-</span><span class=""> 3193: 			diag(&quot;descriptor on $target opened and kept; taken as held, not leaked&quot;) if($ENV{&#39;TEST_VERBOSE&#39;});
-</span><span class=""> 3194: 			next;
-</span><span class=""> 3195: 		}
-</span><span class=""> 3196: 		push @leaked, $target;
-</span><span class=""> 3197: 	}
-</span><span class=""> 3198: 
-</span><span class=""> 3199: 	return @leaked;
-</span><span class=""> 3200: }
-</span><span class=""> 3201: 
-</span><span class=""> 3202: # Snapshot of the globals a routine can clobber without returning anything
-</span><span class=""> 3203: # obviously wrong.  Values are stringified so a change is visible even when
-</span><span class=""> 3204: # the replacement looks interchangeable; undef is kept distinct from &#39;&#39;.
-</span><span class=""> 3205: sub _volatile_globals
-</span><span class=""> 3206: {
-</span><span class=""> 3207: 	my %state;
-</span><span class=""> 3208: 	$state{&#39;$_&#39;} = defined($_) ? &quot;$_&quot; : undef;
-</span><span class=""> 3209: 	$state{&#39;$/&#39;} = defined($/) ? &quot;$/&quot; : undef;
-</span><span class=""> 3210: 	$state{&#39;$,&#39;} = defined($,) ? &quot;$,&quot; : undef;
-</span><span class=""> 3211: 	$state{&#39;$;&#39;} = defined($;) ? &quot;$;&quot; : undef;
-</span><span class=""> 3212: 	$state{&#39;@ARGV&#39;} = join(&quot;\x1f&quot;, @ARGV);
-</span><span class=""> 3213: 
-</span><span class=""> 3214: 	return \%state;
-</span><span class=""> 3215: }
-</span><span class=""> 3216: 
-</span><span class=""> 3217: # Returns a comma-separated list of the globals whose value changed.
-</span><span class=""> 3218: sub _globals_changed
-</span><span class=""> 3219: {
-</span><span class=""> 3220: 	my ($before) = @_;
-</span><span class=""> 3221: 
-</span><span class=""> 3222: 	my $after = _volatile_globals();
-</span><span class=""> 3223: 	my @changed = sort grep {
-</span><span class=""> 3224: 		my ($was, $is) = ($before-&gt;{$_}, $after-&gt;{$_});
-</span><span class=""> 3225: 		defined($was) != defined($is) || (defined($was) &amp;&amp; $was ne $is)
-</span><span class=""> 3226: 	} keys %{$before};
+</span><span class=""> 3177: # On Solaris /proc/self/fd entries are not symlinks, so readlink fails and
+</span><span class=""> 3178: # every descriptor would share one target.  stat on the entry describes the
+</span><span class=""> 3179: # open file itself; pipes and sockets get a fixed name because their inode
+</span><span class=""> 3180: # differs on every open.
+</span><span class=""> 3181: sub _fd_identity
+</span><span class=""> 3182: {
+</span><span class=""> 3183: 	my $path = shift;
+</span><span class=""> 3184: 
+</span><span class=""> 3185: 	my @st = stat($path) or return &#39;unknown&#39;;
+</span><span class=""> 3186: 	return &#39;pipe&#39; if(-p _);
+</span><span class=""> 3187: 	return &#39;socket&#39; if(-S _);
+</span><span class=""> 3188: 	return &quot;dev:$st[0]:ino:$st[1]&quot;;
+</span><span class=""> 3189: }
+</span><span class=""> 3190: 
+</span><span class=""> 3191: # The targets that gained descriptors between two _open_fds() snapshots.
+</span><span class=""> 3192: # The first descriptor ever opened on a target is not a leak: an object that
+</span><span class=""> 3193: # opens its log file or its connection on first use and keeps it is holding a
+</span><span class=""> 3194: # resource, not losing one.  A leak opens the same thing again, so a target
+</span><span class=""> 3195: # that gains a descriptor a second time is reported, as is anything beyond a
+</span><span class=""> 3196: # handful of distinct targets (a new temporary file leaked on every call).
+</span><span class=""> 3197: sub _leaked_fds
+</span><span class=""> 3198: {
+</span><span class=""> 3199: 	my ($before, $after) = @_;
+</span><span class=""> 3200: 
+</span><span class=""> 3201: 	my @leaked;
+</span><span class=""> 3202: 	foreach my $target (sort keys %{$after}) {
+</span><span class=""> 3203: 		my $was = $before-&gt;{$target} // 0;
+</span><span class=""> 3204: 		next if($after-&gt;{$target} &lt;= $was);
+</span><span class=""> 3205: 		if(($was == 0) &amp;&amp; ($after-&gt;{$target} == 1) &amp;&amp; !$fds_held{$target} &amp;&amp; (scalar(keys %fds_held) &lt; 8)) {
+</span><span class=""> 3206: 			$fds_held{$target} = 1;
+</span><span class=""> 3207: 			diag(&quot;descriptor on $target opened and kept; taken as held, not leaked&quot;) if($ENV{&#39;TEST_VERBOSE&#39;});
+</span><span class=""> 3208: 			next;
+</span><span class=""> 3209: 		}
+</span><span class=""> 3210: 		push @leaked, $target;
+</span><span class=""> 3211: 	}
+</span><span class=""> 3212: 
+</span><span class=""> 3213: 	return @leaked;
+</span><span class=""> 3214: }
+</span><span class=""> 3215: 
+</span><span class=""> 3216: # Snapshot of the globals a routine can clobber without returning anything
+</span><span class=""> 3217: # obviously wrong.  Values are stringified so a change is visible even when
+</span><span class=""> 3218: # the replacement looks interchangeable; undef is kept distinct from &#39;&#39;.
+</span><span class=""> 3219: sub _volatile_globals
+</span><span class=""> 3220: {
+</span><span class=""> 3221: 	my %state;
+</span><span class=""> 3222: 	$state{&#39;$_&#39;} = defined($_) ? &quot;$_&quot; : undef;
+</span><span class=""> 3223: 	$state{&#39;$/&#39;} = defined($/) ? &quot;$/&quot; : undef;
+</span><span class=""> 3224: 	$state{&#39;$,&#39;} = defined($,) ? &quot;$,&quot; : undef;
+</span><span class=""> 3225: 	$state{&#39;$;&#39;} = defined($;) ? &quot;$;&quot; : undef;
+</span><span class=""> 3226: 	$state{&#39;@ARGV&#39;} = join(&quot;\x1f&quot;, @ARGV);
 </span><span class=""> 3227: 
-</span><span class=""> 3228: 	return join(&#39;, &#39;, @changed);
+</span><span class=""> 3228: 	return \%state;
 </span><span class=""> 3229: }
 </span><span class=""> 3230: 
-</span><span class=""> 3231: # On Windows $PWD etc are not stable
-</span><span class=""> 3232: sub _filtered_env
+</span><span class=""> 3231: # Returns a comma-separated list of the globals whose value changed.
+</span><span class=""> 3232: sub _globals_changed
 </span><span class=""> 3233: {
-</span><span class=""> 3234: 	my %env = %{ shift() };
+</span><span class=""> 3234: 	my ($before) = @_;
 </span><span class=""> 3235: 
-</span><span class=""> 3236: 	# An environment variable set to undef is unset: perl removes it from
-</span><span class=""> 3237: 	# %ENV, so it must not look like a change from a variable that was
-</span><span class=""> 3238: 	# never there.
-</span><span class=""> 3239: 	delete @env{ grep { !defined($env{$_}) } keys %env };
-</span><span class=""> 3240: 
-</span><span class=""> 3241: 	if($^O eq &#39;MSWin32&#39;) {
-</span><span class=""> 3242: 		delete @env{
-</span><span class=""> 3243: 			qw(
-</span><span class=""> 3244: 				PWD
-</span><span class=""> 3245: 				OLDPWD
-</span><span class=""> 3246: 				_
-</span><span class=""> 3247: 				SHLVL
-</span><span class=""> 3248: 			)
-</span><span class=""> 3249: 		};
-</span><span class=""> 3250: 	}
-</span><span class=""> 3251: 
-</span><span class=""> 3252: 	return \%env;
-</span><span class=""> 3253: }
+</span><span class=""> 3236: 	my $after = _volatile_globals();
+</span><span class=""> 3237: 	my @changed = sort grep {
+</span><span class=""> 3238: 		my ($was, $is) = ($before-&gt;{$_}, $after-&gt;{$_});
+</span><span class=""> 3239: 		defined($was) != defined($is) || (defined($was) &amp;&amp; $was ne $is)
+</span><span class=""> 3240: 	} keys %{$before};
+</span><span class=""> 3241: 
+</span><span class=""> 3242: 	return join(&#39;, &#39;, @changed);
+</span><span class=""> 3243: }
+</span><span class=""> 3244: 
+</span><span class=""> 3245: # On Windows $PWD etc are not stable
+</span><span class=""> 3246: sub _filtered_env
+</span><span class=""> 3247: {
+</span><span class=""> 3248: 	my %env = %{ shift() };
+</span><span class=""> 3249: 
+</span><span class=""> 3250: 	# An environment variable set to undef is unset: perl removes it from
+</span><span class=""> 3251: 	# %ENV, so it must not look like a change from a variable that was
+</span><span class=""> 3252: 	# never there.
+</span><span class=""> 3253: 	delete @env{ grep { !defined($env{$_}) } keys %env };
 </span><span class=""> 3254: 
-</span><span class=""> 3255: diag(&#39;Run Fuzz Tests&#39;) if($ENV{&#39;TEST_VERBOSE&#39;});
-</span><span class=""> 3256: 
-</span><span class=""> 3257: foreach my $case (@{fuzz_inputs()}) {
-</span><span class=""> 3258: 	# my %params;
-</span><span class=""> 3259: 	# lives_ok { %params = get_params(\%input, %$case) } &#39;Params::Get input check&#39;;
-</span><span class=""> 3260: 	# lives_ok { validate_strict(\%input, %params) } &#39;Params::Validate::Strict input check&#39;;
-</span><span class=""> 3261: 
-</span><span class=""> 3262: 	my $input;
-</span><span class=""> 3263: 	if((ref($case) eq &#39;HASH&#39;) &amp;&amp; exists($case-&gt;{&#39;_input&#39;})) {
-</span><span class=""> 3264: 		$input = $case-&gt;{&#39;_input&#39;};
-</span><span class=""> 3265: 	} else {
-</span><span class=""> 3266: 		$input = $case;
-</span><span class=""> 3267: 	}
+</span><span class=""> 3255: 	if($^O eq &#39;MSWin32&#39;) {
+</span><span class=""> 3256: 		delete @env{
+</span><span class=""> 3257: 			qw(
+</span><span class=""> 3258: 				PWD
+</span><span class=""> 3259: 				OLDPWD
+</span><span class=""> 3260: 				_
+</span><span class=""> 3261: 				SHLVL
+</span><span class=""> 3262: 			)
+</span><span class=""> 3263: 		};
+</span><span class=""> 3264: 	}
+</span><span class=""> 3265: 
+</span><span class=""> 3266: 	return \%env;
+</span><span class=""> 3267: }
 </span><span class=""> 3268: 
-</span><span class=""> 3269: 	if(my $line = ($case-&gt;{&#39;_LINE&#39;} || $input{&#39;_LINE&#39;})) {
-</span><span class=""> 3270: 		diag(&quot;Test case from line number $line&quot;) if($ENV{&#39;TEST_VERBOSE&#39;});
-</span><span class=""> 3271: 	}
-</span><span class=""> 3272: 	if(my $description = ($case-&gt;{&#39;_DESCRIPTION&#39;} || $input{&#39;_DESCRIPTION&#39;})) {
-</span><span class=""> 3273: 		diag(&quot;Test case $description&quot;) if($ENV{&#39;TEST_VERBOSE&#39;});
-</span><span class=""> 3274: 	}
+</span><span class=""> 3269: diag(&#39;Run Fuzz Tests&#39;) if($ENV{&#39;TEST_VERBOSE&#39;});
+</span><span class=""> 3270: 
+</span><span class=""> 3271: foreach my $case (@{fuzz_inputs()}) {
+</span><span class=""> 3272: 	# my %params;
+</span><span class=""> 3273: 	# lives_ok { %params = get_params(\%input, %$case) } &#39;Params::Get input check&#39;;
+</span><span class=""> 3274: 	# lives_ok { validate_strict(\%input, %params) } &#39;Params::Validate::Strict input check&#39;;
 </span><span class=""> 3275: 
-</span><span class=""> 3276: 	{
-</span><span class=""> 3277: 		# local %ENV;
-</span><span class=""> 3278: 		run_test($case, $input, \%output, $positions);
-</span><span class=""> 3279: 		# delete $ENV{&#39;LANG&#39;};
-</span><span class=""> 3280: 		# delete $ENV{&#39;LC_ALL&#39;};
-</span><span class=""> 3281: 		# run_test($case, $input, \%output, $positions);
-</span><span class=""> 3282: 		# $ENV{&#39;LANG&#39;} = &#39;fr_FR.utf8&#39;;
-</span><span class=""> 3283: 		# $ENV{&#39;LC_ALL&#39;} = &#39;fr_FR.utf8&#39;;
-</span><span class=""> 3284: 		# run_test($case, $input, \%output, $positions);
+</span><span class=""> 3276: 	my $input;
+</span><span class=""> 3277: 	if((ref($case) eq &#39;HASH&#39;) &amp;&amp; exists($case-&gt;{&#39;_input&#39;})) {
+</span><span class=""> 3278: 		$input = $case-&gt;{&#39;_input&#39;};
+</span><span class=""> 3279: 	} else {
+</span><span class=""> 3280: 		$input = $case;
+</span><span class=""> 3281: 	}
+</span><span class=""> 3282: 
+</span><span class=""> 3283: 	if(my $line = ($case-&gt;{&#39;_LINE&#39;} || $input{&#39;_LINE&#39;})) {
+</span><span class=""> 3284: 		diag(&quot;Test case from line number $line&quot;) if($ENV{&#39;TEST_VERBOSE&#39;});
 </span><span class=""> 3285: 	}
-</span><span class=""> 3286: }
-</span><span class=""> 3287: 
-</span><span class=""> 3288: if(scalar(keys %transforms)) {
-</span><span class=""> 3289: 	diag(&#39;Run &#39;, scalar(keys %transforms), &#39; transform tests&#39;);
-</span><span class=""> 3290: }
-</span><span class=""> 3291: # diag(&#39;-&#39; x 60);
-</span><span class=""> 3292: 
-</span><span class=""> 3293: # Build the foundation - which is a basic test with sensible defaults in the field
-</span><span class=""> 3294: foreach my $transform (keys %transforms) {
-</span><span class=""> 3295: 	my $transform_input = $transforms{$transform}{&#39;input&#39;};
-</span><span class=""> 3296: 
-</span><span class=""> 3297: 	# A transform may describe a different call shape by introducing input
-</span><span class=""> 3298: 	# fields of its own.  Use that shape only when it names at least one field
-</span><span class=""> 3299: 	# the top-level input does not; a transform that only adjusts the top-level
-</span><span class=""> 3300: 	# fields keeps the old behaviour.  This lets one schema cover
-</span><span class=""> 3301: 	# NameCase([...]) at the top level and NameCase(&#39;A&#39;, &#39;B&#39;) in a transform,
-</span><span class=""> 3302: 	# while not changing transforms that narrow an existing field.
-</span><span class=""> 3303: 	my $test_input = \%input;
-</span><span class=""> 3304: 	if((ref($transform_input) eq &#39;HASH&#39;) &amp;&amp; scalar(keys %{$transform_input})) {
-</span><span class=""> 3305: 		my $introduces_fields = grep { !exists $input{$_} } keys %{$transform_input};
-</span><span class=""> 3306: 		$test_input = $transform_input if $introduces_fields;
-</span><span class=""> 3307: 	}
-</span><span class=""> 3308: 
-</span><span class=""> 3309: 	my $foundation = _fill_foundation($test_input);	# basic set of data with every field filled in with a sensible default value
+</span><span class=""> 3286: 	if(my $description = ($case-&gt;{&#39;_DESCRIPTION&#39;} || $input{&#39;_DESCRIPTION&#39;})) {
+</span><span class=""> 3287: 		diag(&quot;Test case $description&quot;) if($ENV{&#39;TEST_VERBOSE&#39;});
+</span><span class=""> 3288: 	}
+</span><span class=""> 3289: 
+</span><span class=""> 3290: 	{
+</span><span class=""> 3291: 		# local %ENV;
+</span><span class=""> 3292: 		run_test($case, $input, \%output, $positions);
+</span><span class=""> 3293: 		# delete $ENV{&#39;LANG&#39;};
+</span><span class=""> 3294: 		# delete $ENV{&#39;LC_ALL&#39;};
+</span><span class=""> 3295: 		# run_test($case, $input, \%output, $positions);
+</span><span class=""> 3296: 		# $ENV{&#39;LANG&#39;} = &#39;fr_FR.utf8&#39;;
+</span><span class=""> 3297: 		# $ENV{&#39;LC_ALL&#39;} = &#39;fr_FR.utf8&#39;;
+</span><span class=""> 3298: 		# run_test($case, $input, \%output, $positions);
+</span><span class=""> 3299: 	}
+</span><span class=""> 3300: }
+</span><span class=""> 3301: 
+</span><span class=""> 3302: if(scalar(keys %transforms)) {
+</span><span class=""> 3303: 	diag(&#39;Run &#39;, scalar(keys %transforms), &#39; transform tests&#39;);
+</span><span class=""> 3304: }
+</span><span class=""> 3305: # diag(&#39;-&#39; x 60);
+</span><span class=""> 3306: 
+</span><span class=""> 3307: # Build the foundation - which is a basic test with sensible defaults in the field
+</span><span class=""> 3308: foreach my $transform (keys %transforms) {
+</span><span class=""> 3309: 	my $transform_input = $transforms{$transform}{&#39;input&#39;};
 </span><span class=""> 3310: 
-</span><span class=""> 3311: 	# The foundation should work
-</span><span class=""> 3312: 	my $case = { _NAME =&gt; &quot;basic $transform test&quot;, _LINE =&gt; __LINE__ };
-</span><span class=""> 3313: 	my $positions = populate_positions($test_input);
-</span><span class=""> 3314: 	run_test($case, { %{$foundation} }, \%output, $positions);
-</span><span class=""> 3315: 
-</span><span class=""> 3316: 	# Generate transform tests
-</span><span class=""> 3317: 	# Don&#39;t generate invalid data, that&#39;s all already done,
-</span><span class=""> 3318: 	#	this is about verifying the transorms
-</span><span class=""> 3319: 	my @tests;
-</span><span class=""> 3320: 	diag(&quot;tests for transform $transform&quot;) if($ENV{&#39;TEST_VERBOSE&#39;});
-</span><span class=""> 3321: 
-</span><span class=""> 3322: 	# Now modify the foundation with test code
-</span><span class=""> 3323: 
-</span><span class=""> 3324: 	# BUILD CODE TO CALL FUNCTION
-</span><span class=""> 3325: 	# CALL FUNCTION
-</span><span class=""> 3326: 	# CHECK STATUS CORRECT
-</span><span class=""> 3327: 	# IF STATUS EQ LIVES
-</span><span class=""> 3328: 	#	CHECK OUTPUT USING returns_ok
-</span><span class=""> 3329: 	# FI
-</span><span class=""> 3330: 
-</span><span class=""> 3331: 	foreach my $field (keys %{$test_input}) {
-</span><span class=""> 3332: 		my $spec = $test_input-&gt;{$field} || {};
-</span><span class=""> 3333: 		my $type = $spec-&gt;{type} || &#39;string&#39;;
-</span><span class=""> 3334: 
-</span><span class=""> 3335: 		# If there&#39;s a specific value, test that exact value
-</span><span class=""> 3336: 		if (exists $spec-&gt;{value}) {
-</span><span class=""> 3337: 			push @tests, {
-</span><span class=""> 3338: 				%{$foundation},
-</span><span class=""> 3339: 				$field =&gt; $spec-&gt;{value},
-</span><span class=""> 3340: 				_LINE =&gt; __LINE__,
-</span><span class=""> 3341: 				_DESCRIPTION =&gt; &quot;$transform: $field=$spec-&gt;{value}&quot;
-</span><span class=""> 3342: 			};
-</span><span class=""> 3343: 			next;
-</span><span class=""> 3344: 		}
-</span><span class=""> 3345: 
-</span><span class=""> 3346: 		# Generate edge cases based on type and contraints
-</span><span class=""> 3347: 		if($type eq &#39;integer&#39;) {
-</span><span class=""> 3348: 			push @tests, @{_generate_integer_cases($field, $spec, $foundation)};
-</span><span class=""> 3349: 		} elsif(($type eq &#39;number&#39;) || ($type eq &#39;float&#39;)) {
-</span><span class=""> 3350: 			push @tests, @{_generate_float_cases($field, $spec, $foundation)};
-</span><span class=""> 3351: 		} elsif($type eq &#39;string&#39;) {
-</span><span class=""> 3352: 			push @tests, @{_generate_string_cases($field, $spec, $foundation)};
-</span><span class=""> 3353: 		} elsif($type eq &#39;boolean&#39;) {
-</span><span class=""> 3354: 			push @tests, @{_generate_boolean_cases($field, $spec, $foundation)};
-</span><span class=""> 3355: 		} elsif ($type eq &#39;arrayref&#39;) {
-</span><span class=""> 3356: 			if(defined $spec-&gt;{min}) {
-</span><span class=""> 3357: 				push @tests, { %{$foundation}, ( $field =&gt; _random_array_for_spec($spec, $spec-&gt;{min} + 1) ) };	# just inside
-</span><span class=""> 3358: 				push @tests, { %{$foundation}, ( $field =&gt; _random_array_for_spec($spec, $spec-&gt;{min}) ) };	# border
-</span><span class=""> 3359: 			} else {
-</span><span class=""> 3360: 				push @tests, { %{$foundation}, ( $field =&gt; _random_array_for_spec($spec) ) };
-</span><span class=""> 3361: 			}
-</span><span class=""> 3362: 			if(defined $spec-&gt;{max}) {
-</span><span class=""> 3363: 				push @tests, { %{$foundation}, ( $field =&gt; _random_array_for_spec($spec, $spec-&gt;{max} - 1) ) };	# just inside
-</span><span class=""> 3364: 				if((defined $spec-&gt;{min}) &amp;&amp; ($spec-&gt;{&#39;min&#39;} != $spec-&gt;{&#39;max&#39;})) {
-</span><span class=""> 3365: 					push @tests, { %{$foundation}, ( $field =&gt; _random_array_for_spec($spec, $spec-&gt;{max}) ) };	# border
-</span><span class=""> 3366: 				}
-</span><span class=""> 3367: 			} elsif((defined $spec-&gt;{min}) || ($spec-&gt;{min} &lt;= 3)) {
-</span><span class=""> 3368: 				push @tests, { %{$foundation}, ( $field =&gt; [ &#39;foo&#39;, undef, &#39;bar&#39; ] ), _DESCRIPTION =&gt; &#39;undef in an arrayref&#39;, _LINE =&gt; __LINE__ } if($config{test_undef});
-</span><span class=""> 3369: 			}
-</span><span class=""> 3370: 		} else {
-</span><span class=""> 3371: 			carp &quot;unhandled transform type &#39;$type&#39; for test case; skipping&quot;;
-</span><span class=""> 3372: 			next;
-</span><span class=""> 3373: 		}
-</span><span class=""> 3374: 	}
-</span><span class=""> 3375: 
-</span><span class=""> 3376: 	if($config{dedup}) {
-</span><span class=""> 3377: 		@tests = @{_dedup_cases(\@tests)};
-</span><span class=""> 3378: 	}
-</span><span class=""> 3379: 
-</span><span class=""> 3380: 	{
-</span><span class=""> 3381: 		# local %ENV;
-</span><span class=""> 3382: 		my $transform_output = $transforms{$transform}{&#39;output&#39;} || {};
-</span><span class=""> 3383: 		my $properties_array_ref = $transforms{$transform}{properties};
-</span><span class=""> 3384: 
-</span><span class=""> 3385: 		my $properties = {};
-</span><span class=""> 3386: 		if($properties_array_ref) {
-</span><span class=""> 3387: 			$properties-&gt;{idempotent} = (grep { $_ eq &#39;idempotent&#39;} @{$properties_array_ref}) ? 1 : 0;
-</span><span class=""> 3388: 		}
+</span><span class=""> 3311: 	# A transform may describe a different call shape by introducing input
+</span><span class=""> 3312: 	# fields of its own.  Use that shape only when it names at least one field
+</span><span class=""> 3313: 	# the top-level input does not; a transform that only adjusts the top-level
+</span><span class=""> 3314: 	# fields keeps the old behaviour.  This lets one schema cover
+</span><span class=""> 3315: 	# NameCase([...]) at the top level and NameCase(&#39;A&#39;, &#39;B&#39;) in a transform,
+</span><span class=""> 3316: 	# while not changing transforms that narrow an existing field.
+</span><span class=""> 3317: 	my $test_input = \%input;
+</span><span class=""> 3318: 	if((ref($transform_input) eq &#39;HASH&#39;) &amp;&amp; scalar(keys %{$transform_input})) {
+</span><span class=""> 3319: 		my $introduces_fields = grep { !exists $input{$_} } keys %{$transform_input};
+</span><span class=""> 3320: 		$test_input = $transform_input if $introduces_fields;
+</span><span class=""> 3321: 	}
+</span><span class=""> 3322: 
+</span><span class=""> 3323: 	my $foundation = _fill_foundation($test_input);	# basic set of data with every field filled in with a sensible default value
+</span><span class=""> 3324: 
+</span><span class=""> 3325: 	# The foundation should work
+</span><span class=""> 3326: 	my $case = { _NAME =&gt; &quot;basic $transform test&quot;, _LINE =&gt; __LINE__ };
+</span><span class=""> 3327: 	my $positions = populate_positions($test_input);
+</span><span class=""> 3328: 	run_test($case, { %{$foundation} }, \%output, $positions);
+</span><span class=""> 3329: 
+</span><span class=""> 3330: 	# Generate transform tests
+</span><span class=""> 3331: 	# Don&#39;t generate invalid data, that&#39;s all already done,
+</span><span class=""> 3332: 	#	this is about verifying the transorms
+</span><span class=""> 3333: 	my @tests;
+</span><span class=""> 3334: 	diag(&quot;tests for transform $transform&quot;) if($ENV{&#39;TEST_VERBOSE&#39;});
+</span><span class=""> 3335: 
+</span><span class=""> 3336: 	# Now modify the foundation with test code
+</span><span class=""> 3337: 
+</span><span class=""> 3338: 	# BUILD CODE TO CALL FUNCTION
+</span><span class=""> 3339: 	# CALL FUNCTION
+</span><span class=""> 3340: 	# CHECK STATUS CORRECT
+</span><span class=""> 3341: 	# IF STATUS EQ LIVES
+</span><span class=""> 3342: 	#	CHECK OUTPUT USING returns_ok
+</span><span class=""> 3343: 	# FI
+</span><span class=""> 3344: 
+</span><span class=""> 3345: 	foreach my $field (keys %{$test_input}) {
+</span><span class=""> 3346: 		my $spec = $test_input-&gt;{$field} || {};
+</span><span class=""> 3347: 		my $type = $spec-&gt;{type} || &#39;string&#39;;
+</span><span class=""> 3348: 
+</span><span class=""> 3349: 		# If there&#39;s a specific value, test that exact value
+</span><span class=""> 3350: 		if (exists $spec-&gt;{value}) {
+</span><span class=""> 3351: 			push @tests, {
+</span><span class=""> 3352: 				%{$foundation},
+</span><span class=""> 3353: 				$field =&gt; $spec-&gt;{value},
+</span><span class=""> 3354: 				_LINE =&gt; __LINE__,
+</span><span class=""> 3355: 				_DESCRIPTION =&gt; &quot;$transform: $field=$spec-&gt;{value}&quot;
+</span><span class=""> 3356: 			};
+</span><span class=""> 3357: 			next;
+</span><span class=""> 3358: 		}
+</span><span class=""> 3359: 
+</span><span class=""> 3360: 		# Generate edge cases based on type and contraints
+</span><span class=""> 3361: 		if($type eq &#39;integer&#39;) {
+</span><span class=""> 3362: 			push @tests, @{_generate_integer_cases($field, $spec, $foundation)};
+</span><span class=""> 3363: 		} elsif(($type eq &#39;number&#39;) || ($type eq &#39;float&#39;)) {
+</span><span class=""> 3364: 			push @tests, @{_generate_float_cases($field, $spec, $foundation)};
+</span><span class=""> 3365: 		} elsif($type eq &#39;string&#39;) {
+</span><span class=""> 3366: 			push @tests, @{_generate_string_cases($field, $spec, $foundation)};
+</span><span class=""> 3367: 		} elsif($type eq &#39;boolean&#39;) {
+</span><span class=""> 3368: 			push @tests, @{_generate_boolean_cases($field, $spec, $foundation)};
+</span><span class=""> 3369: 		} elsif ($type eq &#39;arrayref&#39;) {
+</span><span class=""> 3370: 			if(defined $spec-&gt;{min}) {
+</span><span class=""> 3371: 				push @tests, { %{$foundation}, ( $field =&gt; _random_array_for_spec($spec, $spec-&gt;{min} + 1) ) };	# just inside
+</span><span class=""> 3372: 				push @tests, { %{$foundation}, ( $field =&gt; _random_array_for_spec($spec, $spec-&gt;{min}) ) };	# border
+</span><span class=""> 3373: 			} else {
+</span><span class=""> 3374: 				push @tests, { %{$foundation}, ( $field =&gt; _random_array_for_spec($spec) ) };
+</span><span class=""> 3375: 			}
+</span><span class=""> 3376: 			if(defined $spec-&gt;{max}) {
+</span><span class=""> 3377: 				push @tests, { %{$foundation}, ( $field =&gt; _random_array_for_spec($spec, $spec-&gt;{max} - 1) ) };	# just inside
+</span><span class=""> 3378: 				if((defined $spec-&gt;{min}) &amp;&amp; ($spec-&gt;{&#39;min&#39;} != $spec-&gt;{&#39;max&#39;})) {
+</span><span class=""> 3379: 					push @tests, { %{$foundation}, ( $field =&gt; _random_array_for_spec($spec, $spec-&gt;{max}) ) };	# border
+</span><span class=""> 3380: 				}
+</span><span class=""> 3381: 			} elsif((defined $spec-&gt;{min}) || ($spec-&gt;{min} &lt;= 3)) {
+</span><span class=""> 3382: 				push @tests, { %{$foundation}, ( $field =&gt; [ &#39;foo&#39;, undef, &#39;bar&#39; ] ), _DESCRIPTION =&gt; &#39;undef in an arrayref&#39;, _LINE =&gt; __LINE__ } if($config{test_undef});
+</span><span class=""> 3383: 			}
+</span><span class=""> 3384: 		} else {
+</span><span class=""> 3385: 			carp &quot;unhandled transform type &#39;$type&#39; for test case; skipping&quot;;
+</span><span class=""> 3386: 			next;
+</span><span class=""> 3387: 		}
+</span><span class=""> 3388: 	}
 </span><span class=""> 3389: 
-</span><span class=""> 3390: 		foreach my $test(@tests) {
-</span><span class=""> 3391: 			if(my $line = (delete $test-&gt;{&#39;_LINE&#39;} || delete $input{&#39;_LINE&#39;})) {
-</span><span class=""> 3392: 				diag(&quot;Test case from line number $line&quot;) if($ENV{&#39;TEST_VERBOSE&#39;});
-</span><span class=""> 3393: 			}
-</span><span class=""> 3394: 
-</span><span class=""> 3395: 			run_test({ _NAME =&gt; $transform, _PROPERTIES =&gt; $properties }, $test, $transform_output, $positions);
-</span><span class=""> 3396: 			# delete $ENV{&#39;LANG&#39;};
-</span><span class=""> 3397: 			# delete $ENV{&#39;LC_ALL&#39;};
-</span><span class=""> 3398: 			# run_test({ _NAME =&gt; $transform }, $test, \%output, $positions);
-</span><span class=""> 3399: 			# $ENV{&#39;LANG&#39;} = &#39;de_DE.utf8&#39;;
-</span><span class=""> 3400: 			# $ENV{&#39;LC_ALL&#39;} = &#39;de_DE.utf8&#39;;
-</span><span class=""> 3401: 			# run_test({ _NAME =&gt; $transform }, $test, \%output, $positions);
+</span><span class=""> 3390: 	if($config{dedup}) {
+</span><span class=""> 3391: 		@tests = @{_dedup_cases(\@tests)};
+</span><span class=""> 3392: 	}
+</span><span class=""> 3393: 
+</span><span class=""> 3394: 	{
+</span><span class=""> 3395: 		# local %ENV;
+</span><span class=""> 3396: 		my $transform_output = $transforms{$transform}{&#39;output&#39;} || {};
+</span><span class=""> 3397: 		my $properties_array_ref = $transforms{$transform}{properties};
+</span><span class=""> 3398: 
+</span><span class=""> 3399: 		my $properties = {};
+</span><span class=""> 3400: 		if($properties_array_ref) {
+</span><span class=""> 3401: 			$properties-&gt;{idempotent} = (grep { $_ eq &#39;idempotent&#39;} @{$properties_array_ref}) ? 1 : 0;
 </span><span class=""> 3402: 		}
-</span><span class=""> 3403: 	}
-</span><span class=""> 3404: }
-</span><span class=""> 3405: 
-</span><span class=""> 3406: sub _fill_foundation
-</span><span class=""> 3407: {
-</span><span class=""> 3408: 	my ($input) = @_;
-</span><span class=""> 3409: 	$input ||= \%input;
-</span><span class=""> 3410: 
-</span><span class=""> 3411: 	my $foundation;
-</span><span class=""> 3412: 
-</span><span class=""> 3413: 	foreach my $field (keys %{$input}) {
-</span><span class=""> 3414: 		my $spec = $input-&gt;{$field} || {};
-</span><span class=""> 3415: 		my $type = $spec-&gt;{type} || &#39;string&#39;;
-</span><span class=""> 3416: 
-</span><span class=""> 3417: 		if(($type eq &#39;number&#39;) || ($type eq &#39;float&#39;)) {
-</span><span class=""> 3418: 			if(defined $spec-&gt;{min}) {
-</span><span class=""> 3419: 				if(defined $spec-&gt;{max}) {
-</span><span class=""> 3420: 					$foundation-&gt;{$field} = $spec-&gt;{max};	# border
-</span><span class=""> 3421: 				} else {
-</span><span class=""> 3422: 					$foundation-&gt;{$field} = abs(rand_num()) + $spec-&gt;{&#39;min&#39;};
-</span><span class=""> 3423: 				}
-</span><span class=""> 3424: 			} else {
-</span><span class=""> 3425: 				if(defined $spec-&gt;{max}) {
-</span><span class=""> 3426: 					$foundation-&gt;{$field} = $spec-&gt;{max};	# border
-</span><span class=""> 3427: 				} else {
-</span><span class=""> 3428: 					$foundation-&gt;{$field} = -0.01;	# No min, so -0.01 should be allowable
-</span><span class=""> 3429: 				}
-</span><span class=""> 3430: 			}
-</span><span class=""> 3431: 		} elsif($type eq &#39;string&#39;) {
-</span><span class=""> 3432: 			$foundation-&gt;{$field} = _random_string_for_spec($spec, &#39;test_value&#39;);
-</span><span class=""> 3433: 		} elsif ($type eq &#39;integer&#39;) {
-</span><span class=""> 3434: 			if (defined $spec-&gt;{min}) {
-</span><span class=""> 3435: 				$foundation-&gt;{$field} = $spec-&gt;{min};
-</span><span class=""> 3436: 			} elsif (defined $spec-&gt;{max}) {
-</span><span class=""> 3437: 				$foundation-&gt;{$field} = rand_int() + $spec-&gt;{max};
+</span><span class=""> 3403: 
+</span><span class=""> 3404: 		foreach my $test(@tests) {
+</span><span class=""> 3405: 			if(my $line = (delete $test-&gt;{&#39;_LINE&#39;} || delete $input{&#39;_LINE&#39;})) {
+</span><span class=""> 3406: 				diag(&quot;Test case from line number $line&quot;) if($ENV{&#39;TEST_VERBOSE&#39;});
+</span><span class=""> 3407: 			}
+</span><span class=""> 3408: 
+</span><span class=""> 3409: 			run_test({ _NAME =&gt; $transform, _PROPERTIES =&gt; $properties }, $test, $transform_output, $positions);
+</span><span class=""> 3410: 			# delete $ENV{&#39;LANG&#39;};
+</span><span class=""> 3411: 			# delete $ENV{&#39;LC_ALL&#39;};
+</span><span class=""> 3412: 			# run_test({ _NAME =&gt; $transform }, $test, \%output, $positions);
+</span><span class=""> 3413: 			# $ENV{&#39;LANG&#39;} = &#39;de_DE.utf8&#39;;
+</span><span class=""> 3414: 			# $ENV{&#39;LC_ALL&#39;} = &#39;de_DE.utf8&#39;;
+</span><span class=""> 3415: 			# run_test({ _NAME =&gt; $transform }, $test, \%output, $positions);
+</span><span class=""> 3416: 		}
+</span><span class=""> 3417: 	}
+</span><span class=""> 3418: }
+</span><span class=""> 3419: 
+</span><span class=""> 3420: sub _fill_foundation
+</span><span class=""> 3421: {
+</span><span class=""> 3422: 	my ($input) = @_;
+</span><span class=""> 3423: 	$input ||= \%input;
+</span><span class=""> 3424: 
+</span><span class=""> 3425: 	my $foundation;
+</span><span class=""> 3426: 
+</span><span class=""> 3427: 	foreach my $field (keys %{$input}) {
+</span><span class=""> 3428: 		my $spec = $input-&gt;{$field} || {};
+</span><span class=""> 3429: 		my $type = $spec-&gt;{type} || &#39;string&#39;;
+</span><span class=""> 3430: 
+</span><span class=""> 3431: 		if(($type eq &#39;number&#39;) || ($type eq &#39;float&#39;)) {
+</span><span class=""> 3432: 			if(defined $spec-&gt;{min}) {
+</span><span class=""> 3433: 				if(defined $spec-&gt;{max}) {
+</span><span class=""> 3434: 					$foundation-&gt;{$field} = $spec-&gt;{max};	# border
+</span><span class=""> 3435: 				} else {
+</span><span class=""> 3436: 					$foundation-&gt;{$field} = abs(rand_num()) + $spec-&gt;{&#39;min&#39;};
+</span><span class=""> 3437: 				}
 </span><span class=""> 3438: 			} else {
-</span><span class=""> 3439: 				$foundation-&gt;{$field} = rand_int();
-</span><span class=""> 3440: 			}
-</span><span class=""> 3441: 		} elsif ($type eq &#39;boolean&#39;) {
-</span><span class=""> 3442: 			$foundation-&gt;{$field} = 1;
-</span><span class=""> 3443: 		} elsif ($type eq &#39;arrayref&#39;) {
-</span><span class=""> 3444: 			$foundation-&gt;{$field} = _random_array_for_spec($spec,
-</span><span class=""> 3445: 				defined($spec-&gt;{&#39;min&#39;}) ? $spec-&gt;{&#39;min&#39;} : ($spec-&gt;{&#39;max&#39;} // 5));
-</span><span class=""> 3446: 		} elsif ($type eq &#39;hashref&#39;) {
-</span><span class=""> 3447: 			$foundation-&gt;{$field} = _random_hash_for_spec($spec, $spec-&gt;{min} // 5);
-</span><span class=""> 3448: 		} else {
-</span><span class=""> 3449: 			carp &quot;unhandled transform type &#39;$type&#39; for foundation; skipping field &#39;$field&#39;&quot;;
-</span><span class=""> 3450: 			next;
-</span><span class=""> 3451: 		}
-</span><span class=""> 3452: 	}
-</span><span class=""> 3453: 	return $foundation;
-</span><span class=""> 3454: }
-</span><span class=""> 3455: 
-</span><span class=""> 3456: [% IF use_properties %]
-</span><span class=""> 3457: # ============================================================
-</span><span class=""> 3458: # Property-Based Transform Tests (Test::LectroTest)
-</span><span class=""> 3459: # ============================================================
-</span><span class=""> 3460: 
-</span><span class=""> 3461: use Test::LectroTest::Compat;
-</span><span class=""> 3462: use Test::LectroTest::Generator qw(:common);
-</span><span class=""> 3463: use Scalar::Util qw(looks_like_number);
-</span><span class=""> 3464: 
-</span><span class=""> 3465: diag(&#39;Run property-based transform tests&#39;) if($ENV{&#39;TEST_VERBOSE&#39;});
-</span><span class=""> 3466: 
-</span><span class=""> 3467: [% transform_properties_code %]
-</span><span class=""> 3468: 
-</span><span class=""> 3469: [% END %]
-</span><span class=""> 3470: 
-</span><span class=""> 3471: [% corpus_code %]
-</span><span class=""> 3472: 
-</span><span class=""> 3473: _report_documented_constraint_contradictions();
+</span><span class=""> 3439: 				if(defined $spec-&gt;{max}) {
+</span><span class=""> 3440: 					$foundation-&gt;{$field} = $spec-&gt;{max};	# border
+</span><span class=""> 3441: 				} else {
+</span><span class=""> 3442: 					$foundation-&gt;{$field} = -0.01;	# No min, so -0.01 should be allowable
+</span><span class=""> 3443: 				}
+</span><span class=""> 3444: 			}
+</span><span class=""> 3445: 		} elsif($type eq &#39;string&#39;) {
+</span><span class=""> 3446: 			$foundation-&gt;{$field} = _random_string_for_spec($spec, &#39;test_value&#39;);
+</span><span class=""> 3447: 		} elsif ($type eq &#39;integer&#39;) {
+</span><span class=""> 3448: 			if (defined $spec-&gt;{min}) {
+</span><span class=""> 3449: 				$foundation-&gt;{$field} = $spec-&gt;{min};
+</span><span class=""> 3450: 			} elsif (defined $spec-&gt;{max}) {
+</span><span class=""> 3451: 				$foundation-&gt;{$field} = rand_int() + $spec-&gt;{max};
+</span><span class=""> 3452: 			} else {
+</span><span class=""> 3453: 				$foundation-&gt;{$field} = rand_int();
+</span><span class=""> 3454: 			}
+</span><span class=""> 3455: 		} elsif ($type eq &#39;boolean&#39;) {
+</span><span class=""> 3456: 			$foundation-&gt;{$field} = 1;
+</span><span class=""> 3457: 		} elsif ($type eq &#39;arrayref&#39;) {
+</span><span class=""> 3458: 			$foundation-&gt;{$field} = _random_array_for_spec($spec,
+</span><span class=""> 3459: 				defined($spec-&gt;{&#39;min&#39;}) ? $spec-&gt;{&#39;min&#39;} : ($spec-&gt;{&#39;max&#39;} // 5));
+</span><span class=""> 3460: 		} elsif ($type eq &#39;hashref&#39;) {
+</span><span class=""> 3461: 			$foundation-&gt;{$field} = _random_hash_for_spec($spec, $spec-&gt;{min} // 5);
+</span><span class=""> 3462: 		} else {
+</span><span class=""> 3463: 			carp &quot;unhandled transform type &#39;$type&#39; for foundation; skipping field &#39;$field&#39;&quot;;
+</span><span class=""> 3464: 			next;
+</span><span class=""> 3465: 		}
+</span><span class=""> 3466: 	}
+</span><span class=""> 3467: 	return $foundation;
+</span><span class=""> 3468: }
+</span><span class=""> 3469: 
+</span><span class=""> 3470: [% IF use_properties %]
+</span><span class=""> 3471: # ============================================================
+</span><span class=""> 3472: # Property-Based Transform Tests (Test::LectroTest)
+</span><span class=""> 3473: # ============================================================
 </span><span class=""> 3474: 
-</span><span class=""> 3475: done_testing();
-</span><span class=""> 3476: 
-</span><span class=""> 3477: 1;
+</span><span class=""> 3475: use Test::LectroTest::Compat;
+</span><span class=""> 3476: use Test::LectroTest::Generator qw(:common);
+</span><span class=""> 3477: use Scalar::Util qw(looks_like_number);
 </span><span class=""> 3478: 
-</span><span class=""> 3479: package MyTestPackage;
+</span><span class=""> 3479: diag(&#39;Run property-based transform tests&#39;) if($ENV{&#39;TEST_VERBOSE&#39;});
 </span><span class=""> 3480: 
-</span><span class=""> 3481: sub new { return bless {}, &#39;MyTestPackage&#39; }
+</span><span class=""> 3481: [% transform_properties_code %]
 </span><span class=""> 3482: 
-</span><span class=""> 3483: 1;
-</span><span class=""> 3484: __END__
+</span><span class=""> 3483: [% END %]
+</span><span class=""> 3484: 
+</span><span class=""> 3485: [% corpus_code %]
+</span><span class=""> 3486: 
+</span><span class=""> 3487: _report_documented_constraint_contradictions();
+</span><span class=""> 3488: 
+</span><span class=""> 3489: done_testing();
+</span><span class=""> 3490: 
+</span><span class=""> 3491: 1;
+</span><span class=""> 3492: 
+</span><span class=""> 3493: package MyTestPackage;
+</span><span class=""> 3494: 
+</span><span class=""> 3495: sub new { return bless {}, &#39;MyTestPackage&#39; }
+</span><span class=""> 3496: 
+</span><span class=""> 3497: 1;
+</span><span class=""> 3498: __END__
 </span></pre>
 
 <script>
