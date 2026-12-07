@@ -26,6 +26,13 @@ Revision history for App-Test-Generator
 	  leaking.  A descriptor that cannot be read as a link is now identified
 	  by the device and inode stat gives for it
 
+	[Tests]
+	- t/golden_schemas.t downloads each module from GitHub at the commit
+	  recorded in its golden instead of reading a sibling checkout, so it
+	  gives the same result on every machine.  It reports a golden whose
+	  module has since changed on GitHub (a failure under AUTHOR_TESTING or
+	  RELEASE_TESTING); UPDATE_GOLDEN=1 moves the goldens forward
+
 0.52	Sun Nov 22 09:01:22 PM EST 2026
 	[Bug fixes]
 	- A signature-like example in a comment is no longer read as code.
