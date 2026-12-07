@@ -25,6 +25,16 @@ Revision history for App-Test-Generator
 	  an object that opens its logger once and keeps it was reported as
 	  leaking.  A descriptor that cannot be read as a link is now identified
 	  by the device and inode stat gives for it
+	- A pattern whose matching branch still croaks (parse_zone's offset
+	  block rejects +99:00 after the match) is left out of a parameter's
+	  accepted domain: values generated from it were expected to pass and
+	  died.  The /i modifier on an accepting pattern is kept, so 'UTC' is
+	  no longer an expected failure
+	- A pattern becomes a parameter's validator through a croak on
+	  "invalid" only when the match is that croak's own unless condition.
+	  Database::BI::Calc::compile_pattern scans for group names with
+	  `while ($pattern =~ /.../g)`, and that regex was taken as the whole
+	  domain of the pattern argument
 
 	[Tests]
 	- t/golden_schemas.t downloads each module from GitHub at the commit

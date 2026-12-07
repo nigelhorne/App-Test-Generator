@@ -1746,13 +1746,14 @@ sub extract_all {
 			# outside it is expected to die.  parse_zone's UTC, local and
 			# offset alternatives are three such patterns.
 			my @accepted;
+			my @partial;
 			my @subjects = (
 				qr/\$$p\b/,
 				qr/\$args\{\s*['"]?$p['"]?\s*\}/,
 			);
 			foreach my $subject (@subjects) {
-				while($body =~ /$subject\s*=~\s*\/([^\/\n]+)\//g) {
-					my $pattern = $1;
+				while($body =~ /$subject\s*=~\s*\/([^\/\n]+)\/([a-z]*)/g) {
+					my ($pattern, $flags) = ($1, $2);
 					my $at = $-[0];
 					my $from = rindex($body, ';', $at);
 					$from = 0 if($from < 0);
@@ -1775,9 +1776,17 @@ sub extract_all {
 							my $block = substr($body, $brace,
 								(($close >= 0) ? $close - $brace : 400));
 							$accepts = ($block =~ /\breturn\b/) ? 1 : 0;
+							# parse_zone's offset block still croaks on +99:00,
+							# so a value matching that pattern may yet die and
+							# cannot be generated as valid.
+							$accepts = 'partial' if($accepts && $block =~ /\b(?:croak|die|confess)\b/);
 						}
 					}
 					next unless($accepts);
+					if($accepts eq 'partial') {
+						push @partial, $pattern;
+						next;
+					}
 					# A pattern in a croak's own condition names a rejected
 					# value, not an accepted one.
 					next if($prefix =~ /\b(?:croak|die|confess)\b[^;]*\bif\b/);
@@ -1785,6 +1794,7 @@ sub extract_all {
 						$self->_log("  CODE: $param_name matches '$pattern', which depends on run-time variables; not recorded");
 						next;
 					}
+					$pattern = "(?i:$pattern)" if($flags =~ /i/);
 					push @accepted, $pattern;
 				}
 			}
@@ -1796,12 +1806,24 @@ sub extract_all {
 				last;
 			}
 
+			# Only a match that is the croak's own condition guards the value:
+			# compile_pattern's `while ($pattern =~ /.../g)` scans for group
+			# names after the checks and accepts anything.
 			my $pattern;
-			if($body =~ /\$args\{\s*['"]?$p['"]?\s*\}\s*=~\s*\/([^\/\n]+)\//) {
-				$pattern = $1;
-			} elsif($body =~ /\$$p\b\s*=~\s*\/([^\/\n]+)\//) {
-				$pattern = $1;
+			_next_subject: foreach my $subject (@subjects) {
+				while($body =~ /$subject\s*=~\s*\/([^\/\n]+)\/([a-z]*)/g) {
+					my ($candidate, $flags, $at) = ($1, $2, $-[0]);
+					my $from = 0;
+					for my $separator (';', '{', '}') {
+						my $i = rindex($body, $separator, $at);
+						$from = $i if($i > $from);
+					}
+					next unless(substr($body, $from, $at - $from) =~ /\b(?:croak|die|confess)\b[^;]*\bunless\s*\(?\s*\z/);
+					$pattern = ($flags =~ /i/) ? "(?i:$candidate)" : $candidate;
+					last _next_subject;
+				}
 			}
+			$self->_log("  CODE: $param_name is checked further after matching '$_'; not recorded") for @partial;
 			if(@accepted && $croaks_about_param) {
 				my %seen;
 				@accepted = grep { !$seen{$_}++ } @accepted;
@@ -1809,7 +1831,7 @@ sub extract_all {
 					? $accepted[0]
 					: join('|', map { "(?:$_)" } @accepted);
 				$spec->{_source} = SOURCE_VALIDATOR;
-			} elsif(defined($pattern) && _pattern_is_self_contained($pattern)
+			} elsif(!@partial && defined($pattern) && _pattern_is_self_contained($pattern)
 				&& ($body =~ /\bcroak\b[^;\n]*(?:not a valid|invalid)/i)) {
 				$spec->{matches} = $pattern;
 				$spec->{_source} = SOURCE_VALIDATOR;
