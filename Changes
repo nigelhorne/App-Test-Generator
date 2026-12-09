@@ -19,6 +19,13 @@ Revision history for App-Test-Generator
 	  a smoker that installs dependencies through local::lib, every
 	  extract-schemas it ran died with "IPC::System::Simple required for
 	  Fatalised/autodying system()"
+	- t/modern.t and t/SchemaExtractor_function.t no longer abort with
+	  signal 6 on perl 5.43.8 to 5.45.4, including 5.44.0 (GitHub issue
+	  #11).  SchemaExtractor passed a substr() lvalue to
+	  Text::Balanced::extract_bracketed, which chops the match off the
+	  front of its argument; on those perls that trips the core bug
+	  Perl/perl5#24933.  It now passes a copy
+	  Fixes https://www.cpantesters.org/cpan/report/2cf87b2c-f379-11f1-b6dd-a28616b4e586
 
 0.53	Mon Dec  7 09:09:23 PM EST 2026
 	[Bug fixes]
