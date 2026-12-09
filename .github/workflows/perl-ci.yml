@@ -38,6 +38,11 @@ jobs:
         exclude:
           - os: windows-latest
             perl: "5.40"
+        # 5.44.0 has the core bug Perl/perl5#24933 (GitHub issue #11), which
+        # ATG tripped through Text::Balanced; keep one job on it.
+        include:
+          - os: ubuntu-latest
+            perl: "5.44"
     name: Perl ${{ matrix.perl }} on ${{ matrix.os }}
     env:
       AUTOMATED_TESTING: 1

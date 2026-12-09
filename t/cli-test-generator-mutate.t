@@ -115,7 +115,7 @@ sub run_cmd {
 # --------------------------------------------------------------------
 
 SKIP: {
-	skip 'EXTENDED_TESTING not set', 17 unless $ENV{EXTENDED_TESTING};
+	skip 'EXTENDED_TESTING not set', 14 unless $ENV{EXTENDED_TESTING};
 
 {
 	my $rdir  = tempdir(CLEANUP => 1);
@@ -147,7 +147,7 @@ PM
 	# Top-level test: trivially passes for every mutant — never kills anything.
 	{
 		open my $fh, '>', File::Spec->catfile($rt, 'dummy.t') or die $!;
-		print $fh "use Test::More; ok(1, 'loaded'); done_testing;\n";
+		print $fh "use Test::Most; ok(1, 'loaded'); done_testing;\n";
 	}
 
 	# Subdirectory test: verifies the exact boundary value.
@@ -157,7 +157,7 @@ PM
 	{
 		open my $fh, '>', File::Spec->catfile($rsub, 'boundary.t') or die $!;
 		print $fh <<'SUBT';
-use Test::More;
+use Test::Most;
 require Bar;
 is(Bar::check(10), 0, 'check(10) must return 0 — 10 is not strictly > 10');
 is(Bar::check(11), 1, 'check(11) must return 1 — 11 is > 10');
@@ -220,7 +220,7 @@ PM
 
 	{
 		open my $fh, '>', File::Spec->catfile($rt, 'dummy.t') or die $!;
-		print $fh "use Test::More; ok(1, 'loaded'); done_testing;\n";
+		print $fh "use Test::Most; ok(1, 'loaded'); done_testing;\n";
 	}
 
 	my ($stdout, $stderr);
@@ -290,7 +290,7 @@ PM
 	{
 		open my $fh, '>', File::Spec->catfile($rt, 'boundary.t') or die $!;
 		print $fh <<'T';
-use Test::More;
+use Test::Most;
 require Bar;
 is(Bar::check(10), 0, 'check(10) is 0');
 is(Bar::check(11), 1, 'check(11) is 1');
@@ -351,7 +351,7 @@ PM
 
 	{
 		open my $fh, '>', File::Spec->catfile($rt, 'dummy.t') or die $!;
-		print $fh "use Test::More; ok(1, 'loaded'); done_testing;\n";
+		print $fh "use Test::Most; ok(1, 'loaded'); done_testing;\n";
 	}
 
 	my $json = File::Spec->catfile($rdir, 'mutation.json');
@@ -408,7 +408,7 @@ PM
 	};
 
 	$write->('lib/Old.pm', "package Old;\nsub old { return \$_[0] > 1 ? 1 : 0; }\n1;\n");
-	$write->('t/dummy.t', "use Test::More; ok(1, 'loaded'); done_testing;\n");
+	$write->('t/dummy.t', "use Test::Most; ok(1, 'loaded'); done_testing;\n");
 	git_in($rdir, 'init', '-q')                      and die 'git init failed';
 	git_in($rdir, 'config', 'user.email', 'a@b.com') and die 'git config failed';
 	git_in($rdir, 'config', 'user.name', 'test')     and die 'git config failed';
@@ -453,8 +453,12 @@ PM
 	is($compile_skipped->{'lib/Baz.pm'}, $count, 'and the report has this run\'s count for it');
 }
 
+} # end SKIP: EXTENDED_TESTING
+
 # A mutant that makes the tests hang is stopped by --timeout, the original
-# file is restored, and the mutant counts as killed and timed out.
+# file is restored, and the mutant counts as killed and timed out.  It runs
+# without EXTENDED_TESTING so that the Windows CI jobs exercise the Win32
+# branch of run_with_timeout (system(1, ...) and kill(-9, ...)).
 # Inverting the condition sends spin(5) into an endless loop.
 
 {
@@ -476,7 +480,7 @@ PM
 	{ open my $fh, '>', $pm or die $!; print $fh $source; }
 	{
 		open my $fh, '>', File::Spec->catfile($rt, 'spin.t') or die $!;
-		print $fh "use Test::More; require Spin; is(Spin::spin(5), 0); done_testing;\n";
+		print $fh "use Test::Most; require Spin; is(Spin::spin(5), 0); done_testing;\n";
 	}
 
 	my $json = File::Spec->catfile($rdir, 'mutation.json');
@@ -508,6 +512,5 @@ PM
 	is($now, $source, 'and the original file is restored');
 }
 
-} # end SKIP: EXTENDED_TESTING
 
 done_testing();
