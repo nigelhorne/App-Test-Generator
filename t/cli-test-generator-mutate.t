@@ -115,7 +115,7 @@ sub run_cmd {
 # --------------------------------------------------------------------
 
 SKIP: {
-	skip 'EXTENDED_TESTING not set', 14 unless $ENV{EXTENDED_TESTING};
+	skip 'EXTENDED_TESTING not set', 17 unless $ENV{EXTENDED_TESTING};
 
 {
 	my $rdir  = tempdir(CLEANUP => 1);
@@ -451,6 +451,61 @@ PM
 	my ($count) = $stdout =~ /^Skipped \(compile\): (\d+)$/m;
 	ok($count, 'this run skipped the mutants of the file that does not compile');
 	is($compile_skipped->{'lib/Baz.pm'}, $count, 'and the report has this run\'s count for it');
+}
+
+# A mutant that makes the tests hang is stopped by --timeout, the original
+# file is restored, and the mutant counts as killed and timed out.
+# Inverting the condition sends spin(5) into an endless loop.
+
+{
+	my $rdir = tempdir(CLEANUP => 1);
+	my $rlib = File::Spec->catdir($rdir, 'lib');
+	my $rt   = File::Spec->catdir($rdir, 't');
+
+	for my $d (
+		File::Spec->catdir($rdir, 'blib'),
+		File::Spec->catdir($rdir, 'blib', 'lib'),
+		File::Spec->catdir($rdir, 'blib', 'arch'),
+		$rlib, $rt,
+	) {
+		mkdir $d or die "mkdir $d: $!";
+	}
+
+	my $source = "package Spin;\nsub spin { my (\$x) = \@_; if(\$x > 10) { 1 while 1; } return 0; }\n1;\n";
+	my $pm = File::Spec->catfile($rlib, 'Spin.pm');
+	{ open my $fh, '>', $pm or die $!; print $fh $source; }
+	{
+		open my $fh, '>', File::Spec->catfile($rt, 'spin.t') or die $!;
+		print $fh "use Test::More; require Spin; is(Spin::spin(5), 0); done_testing;\n";
+	}
+
+	my $json = File::Spec->catfile($rdir, 'mutation.json');
+	my ($stdout, $stderr);
+	chdir $rdir or die "chdir $rdir: $!";
+	run3(
+		[
+			$^X, '-I', File::Spec->catdir($orig_cwd, 'lib'),
+			$script,
+			'--file',    File::Spec->catfile('lib', 'Spin.pm'),
+			'--lib',     'lib',
+			'--tests',   't',
+			'--timeout', 2,
+			'--json',    $json,
+		],
+		\undef, \$stdout, \$stderr,
+	);
+	chdir $orig_cwd or die "chdir $orig_cwd: $!";
+
+	my ($count) = $stdout =~ /^Timed out: (\d+)$/m;
+	ok($count, 'a mutant that hangs the tests is stopped by --timeout')
+		or diag("stdout:\n$stdout\nstderr:\n$stderr");
+
+	my $report = do { open my $fh, '<', $json or die "Cannot read $json: $!"; local $/; JSON::MaybeXS::decode_json(<$fh>) };
+	is(scalar(grep { $_->{timed_out} } @{$report->{killed} || []}), $count,
+		'and counts as killed, marked timed_out in the JSON report');
+
+	my $now = do { open my $fh, '<', $pm or die $!; local $/; <$fh> };
+	is($now, $source, 'and the original file is restored');
 }
 
 } # end SKIP: EXTENDED_TESTING

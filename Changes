@@ -1,5 +1,15 @@
 Revision history for App-Test-Generator
 
+0.54
+	[Enhancements]
+	- test-generator-mutate --timeout now works: a mutant whose prove run
+	  takes longer than the limit is stopped, with every test script it
+	  started, and counts as killed.  The summary prints "Timed out: N" and
+	  the JSON marks those killed entries timed_out.  Without the option the
+	  limit is ten times the baseline run, at least 60 seconds; --timeout 0
+	  turns it off.  A mutant that removed a recursion base case or a loop
+	  exit used to hang the run forever
+
 0.53	Mon Dec  7 09:09:23 PM EST 2026
 	[Bug fixes]
 	- An arrayref documented as "at least one" is read the same as "one or
