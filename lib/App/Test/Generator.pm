@@ -1,10 +1,5 @@
 package App::Test::Generator;
 
-# FIXME: SchemaExtractor does not strip comments before scanning for a sub's parameters,
-#	so a comment that quotes a parameter-declaration idiom is read as a real declaration
-#	and fails --strict-pod=fatal (seen in generate(); the comment there was reworded)
-# FIXME: Schema extraction is not deterministic: SchemaExtractor::_build_schema_from_meta
-#	extracts its output type as hashref on some runs and string on others (hash order)
 # TODO: Test validator from Params::Validate::Strict 0.16
 # TODO: positional args - when config_undef is set, see what happens when not all args are given
 # TODO: The Dup and TER1/2/3 columns should be moved from the Mutation table
