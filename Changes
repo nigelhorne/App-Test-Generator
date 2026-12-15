@@ -20,6 +20,22 @@ Revision history for App-Test-Generator
 	  `string_ref`, and PVS `schema` keys may be quoted.  Named hash entries
 	  are read by `ref()`, arithmetic/comparison and guard analysis; a
 	  `ref(...) eq 'SCALAR'` check now gives type `string`, not `scalar`
+	- Hash-slice reads such as `@args{qw(id results state now)}` expose their
+	  keys as named arguments, and grouped POD rows such as
+	  `id, results, checks ([ { alias, op, value } ]) : required` give their
+	  required/optional state and nested shapes.  A nested key checked against
+	  a module-level hash constant (`exists $OPS{$op}`) takes the constant's
+	  keys as its member list.  An exact documented byte or character size
+	  (`salt: 16 bytes ...`) sets the string's min and max, and a documented
+	  optional/default argument is not overridden by a length guard
+	- This fixes the Database::BI::Alert->evaluate and
+	  Database::BI::Password->hash_password failures in Database-BI
+	  t/all-fuzz.t
+	- A constructor that croaks over a named argument is unbuildable again
+	  when that key is optional in the extracted schema; a sigilless `=item`
+	  inside a nested `=over` list is no longer read as an argument
+	- bin/deploy-workflows's embedded dashboard.yml matches the master copy
+	  again
 	- File-handle detection ignores string literals, so prose such as
 	  `croak "cannot read $file"` is not taken as a filehandle use.
 	  `File::Spec->catdir` and `make_path` make a parameter a directory.

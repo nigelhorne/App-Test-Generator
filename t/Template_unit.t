@@ -417,4 +417,28 @@ subtest 'a sampling ceiling bounds the generated numbers' => sub {
 		'valid data stays between min and sample_max, not up to the documented maximum');
 };
 
+subtest 'a nested schema keyword produces no unhandled-keyword warning' => sub {
+	my ($fh, $schema) = tempfile(SUFFIX => '.yml', UNLINK => 1);
+	print $fh <<'YAML';
+module: My::Nested
+function: tally
+input:
+  rows:
+    type: arrayref
+    optional: 0
+    position: 0
+    schema:
+      type: hashref
+output:
+  type: integer
+YAML
+	close $fh;
+
+	my ($out, $err) = capture(sub { App::Test::Generator->generate($schema) });
+
+	like($out, qr/tally/, 'the harness is generated for the nested schema');
+	unlike($err, qr/unhandled schema keyword 'schema'/,
+		'the nested schema keyword is handled');
+};
+
 done_testing();

@@ -1837,6 +1837,22 @@ sub extract_all {
 				$spec->{_source} = SOURCE_VALIDATOR;
 			}
 		}
+
+		# A nested key checked against a module-level hash constant, such as
+		# exists $OPS{$op}, takes the constant's keys as its domain.
+		for my $param_name (keys %{ $schema->{input} // {} }) {
+			my $spec = $schema->{input}{$param_name};
+			next unless(ref($spec) eq 'HASH') && ref($spec->{schema}) eq 'HASH';
+			for my $key (keys %{$spec->{schema}}) {
+				my $element = $spec->{schema}{$key};
+				next unless ref($element) eq 'HASH';
+				next if(ref($element->{memberof}) eq 'ARRAY' && @{$element->{memberof}});
+				next unless $body =~ /\$([A-Za-z_]\w*)\s*\{\s*\$\Q$key\E\s*\}/;
+				if(my $values = $self->_module_hash_keys($1)) {
+					$element->{memberof} = $values;
+				}
+			}
+		}
 	}
 
 	# A constructor that parses a file it is given cannot be built by the
@@ -4504,10 +4520,20 @@ sub _analyze_pod {
 		(?=^=head[1-6]\b|\z)
 	}{
 		my $section = $&;
-		$section =~ s{^=item(\s+(?:\*\s+)?)C<\s*([A-Za-z_]\w*)\s*>}{
-			'=item' . $1 . 'C<$' . $2 . '>'
-		}gme;
-		$section;
+		my ($over_depth, @lines) = (0);
+		for my $line (split /\n/, $section, -1) {
+			if($line =~ /^=over\b/) {
+				$over_depth++;
+			} elsif($line =~ /^=back\b/) {
+				$over_depth-- if $over_depth > 0;
+			} elsif($over_depth <= 1) {
+				$line =~ s{^=item(\s+(?:\*\s+)?)C<\s*([A-Za-z_]\w*)\s*>}{
+					'=item' . $1 . 'C<$' . $2 . '>'
+				}gme;
+			}
+			push @lines, $line;
+		}
+		join("\n", @lines);
 	}msgeix;
 
 	while ($item_pod =~ /=item\s+(?:\*\s*)?(?:C<)?\$(\w+)\b(?:>)?\s*(?:-.*)?\n?(.*?)(?==item|\=back|\=head)/sig) {
@@ -4948,6 +4974,7 @@ sub _pod_input_prose_type {
 	return 'integer'  if $text =~ /\binteger\b|\bint\b/i;
 	return 'number'   if $text =~ /\bnumber\b|\bfloat\b/i;
 	return 'string'   if $text =~ /\bstring\b|\btext\b/i;
+	return 'string'   if $text =~ /\A\d[\d_]*\s+(?:bytes?|octets?|characters?|chars?)\b/i;
 	return undef;
 }
 
@@ -5167,6 +5194,47 @@ sub _apply_pod_input_table {
 		if($line =~ /^(\s{0,8})(\\?[\$\@%]\w+\s*,\s*(?:\\?[\$\@%]\w+\s*,\s*)*\\?[\$\@%]\w+)\s*(.*)$/) {
 			my ($indent, $names, $rest) = ($1, $2, $3);
 			push @lines, map { $indent . $_ . " $rest" } ($names =~ /\\?([\$\@%]\w+)/g);
+		# `id, results, checks ([ { alias, op, value } ]), now : required`
+		# groups several names on one row.  Expand each name into its own
+		# row, keeping any parenthesised shape as its specification.
+		} elsif($line =~ /^(\s{0,8})(.+?)\s*:\s*(required|optional)\b\s*$/i) {
+			my ($indent, $names, $opt) = ($1, $2, lc($3));
+			my @items;
+			my ($cur, $depth) = ('', 0);
+			for my $ch (split //, $names) {
+				$depth++ if $ch =~ /[\(\[\{]/;
+				$depth-- if $ch =~ /[\)\]\}]/;
+				if($ch eq ',' && $depth == 0) {
+					push @items, $cur;
+					$cur = '';
+					next;
+				}
+				$cur .= $ch;
+			}
+			push @items, $cur;
+			my @expanded;
+			my $ok = 1;
+			for my $item (@items) {
+				$item =~ s/\A\s+|\s+\z//g;
+				next unless length $item;
+				unless($item =~ /^([A-Za-z_]\w*)(?:\s*(\(.*\)))?\s*$/) {
+					$ok = 0;
+					last;
+				}
+				my ($name, $desc) = ($1, $2);
+				my $spec = $opt;
+				if(defined($desc) && $desc =~ /^\(\s*\[\s*\{([^}]+)\}\s*\]\s*\)$/) {
+					$spec = "arrayref of { $1 } $opt";
+				} elsif(defined($desc) && (my $type = _pod_input_prose_type($desc))) {
+					$spec = "$type $opt";
+				}
+				push @expanded, "\x01$name\x01$spec";
+			}
+			if($ok && @expanded) {
+				push @lines, @expanded;
+			} else {
+				push @lines, $line;
+			}
 		} else {
 			push @lines, $line;
 		}
@@ -5175,9 +5243,11 @@ sub _apply_pod_input_table {
 	for my $line (@lines) {
 		my ($name, $spec, $prose);
 
+		if($line =~ /^\x01(\w+)\x01(.*)$/) {
+			($name, $spec) = ($1, $2);
 		# One block can document several helpers, each row prefixed with the
 		# routine it belongs to: `compile_pattern: $pattern   # string`.
-		if($line =~ /^\s{0,8}(\w+)\s*:\s*\\?[\$\@%](\w+)\s+#\s*(\S.*)$/) {
+		} elsif($line =~ /^\s{0,8}(\w+)\s*:\s*\\?[\$\@%](\w+)\s+#\s*(\S.*)$/) {
 			($row_routine, $name, $spec, $prose) = ($1, $2, $3, 1);
 		# The section's own indentation is stripped from its first line, so no
 		# leading space is required.  `$name : type`, `$name => type`, and the
@@ -5189,10 +5259,12 @@ sub _apply_pod_input_table {
 			# A prose line can look like a row ("Effect: on the array
 			# backend ..."); only a value that begins with a documented type
 			# declares an argument.  A type can be written quoted
-			# ("'string',") or with a sigil first.
+			# ("'string',") or with a sigil first, and an exact size in
+			# bytes or characters ("16 bytes ...") declares a string.
 			(my $first = $spec) =~ s/\A['"]//;
 			($first) = $first =~ /\A([A-Za-z]+)/;
-			next unless(defined($first) && exists($types{lc($first)}));
+			next unless((defined($first) && exists($types{lc($first)}))
+				|| $spec =~ /\A\d[\d_]*\s+(?:bytes?|octets?|characters?|chars?)\b/i);
 		} elsif($line =~ /^\s{0,8}\\?[\$\@%](\w+)\s+(SCALAR|ARRAYREF|HASHREF|CODEREF|CODE|OBJECT|GLOB)\b\s*,?\s*(.*)$/i) {
 			($name, $spec) = ($1, "$2 $3");
 		} elsif($line =~ /^\s*\\?[\$\@%](\w+)\s+#\s*(\S.*)$/) {
@@ -5225,7 +5297,7 @@ sub _apply_pod_input_table {
 			$type = $types{lc($type_word)} if(!defined($type) && defined($type_word));
 		} else {
 			$type = defined($type_word) ? $types{lc($type_word)} : undef;
-			$type = _pod_input_prose_type($spec) if(!defined($type) && $prose);
+			$type //= _pod_input_prose_type($spec);
 		}
 
 		# The row documents the argument, so it exists and has this call
@@ -5295,6 +5367,11 @@ sub _apply_pod_input_table {
 		} elsif($spec =~ /(-?\d[\d_]*)\s+to\s+(-?\d[\d_]*)/) {
 			$p->{min} = _undigitised($1);
 			$p->{max} = _undigitised($2);
+		# An exact size, as in `salt: 16 bytes (...)`: every valid value
+		# has that many bytes or characters.
+		} elsif(my ($size) = $spec =~ /\A(\d[\d_]*)\s+(?:bytes?|octets?|characters?|chars?)\b/i) {
+			$p->{min} = _undigitised($size);
+			$p->{max} = _undigitised($size);
 		}
 
 		# The documented default is the value the routine is meant to run
@@ -7757,6 +7834,21 @@ sub _extract_parameters_from_signature {
 			$params->{$key} //= { _source => SOURCE_CODE, optional => 1 };
 			$self->_log("  CODE: Found named argument '$key'");
 		}
+		# Hash slices read several named arguments at once:
+		# my ($id, $results) = @a{qw(id results)}.
+		while($code =~ /\@\Q$named_var\E\s*(?:->)?\s*\{\s*qw\s*[\(\[\{]([^\)\]\}]+)[\)\]\}]/g) {
+			for my $key (split /\s+/, $1) {
+				next if $key =~ /^(self|class|pkg|proto|klass)$/i;
+				$params->{$key} //= { _source => SOURCE_CODE, optional => 1 };
+				$self->_log("  CODE: Found named argument '$key'");
+			}
+		}
+		while($code =~ /\@\Q$named_var\E\s*(?:->)?\s*\{\s*(['"]?)(\w+)\1\s*\}/g) {
+			my $key = $2;
+			next if $key =~ /^(self|class|pkg|proto|klass)$/i;
+			$params->{$key} //= { _source => SOURCE_CODE, optional => 1 };
+			$self->_log("  CODE: Found named argument '$key'");
+		}
 		return;
 	}
 
@@ -8688,6 +8780,58 @@ sub _module_constants {
 
 	$self->{_constants} = \%c;
 	return \%c;
+}
+
+# The keys of a module-level hash constant, from a qw() list or a hash
+# constructor, e.g. Readonly my %OPS => (gt => sub {...}, ...).
+sub _module_hash_keys {
+	my ($self, $name) = @_;
+	return undef unless defined($name) && length($name);
+	$self->{_module_hash_keys} //= {};
+	return $self->{_module_hash_keys}{$name} if exists($self->{_module_hash_keys}{$name});
+
+	my (@keys, %seen);
+	if(my $doc = $self->{_document}) {
+		my $src = $doc->serialize();
+		if($src =~ /\b(?:my|our)\s+%\Q$name\E\s*(?:=|=>)\s*(?:map\s*\{[^}]*\}\s*)?qw\s*[\(\[\{]([^\)\]\}]+)[\)\]\}]/s) {
+			for my $k (split ' ', $1) {
+				push @keys, $k unless $seen{$k}++;
+			}
+		}
+		if(!@keys && $src =~ /\b(?:my|our)\s+%\Q$name\E\s*(?:=|=>)\s*\(/) {
+			my $start = $+[0];
+			my ($depth, $i, $len) = (1, $start, length($src));
+			while($i < $len && $depth > 0) {
+				my $ch = substr($src, $i, 1);
+				$depth++ if($ch eq '(');
+				$depth-- if($ch eq ')');
+				$i++;
+			}
+			if($depth == 0) {
+				my $body = substr($src, $start, $i - $start - 1);
+				my @items;
+				my ($cur, $d) = ('', 0);
+				for my $ch (split //, $body) {
+					$d++ if $ch =~ /[\(\[\{]/;
+					$d-- if $ch =~ /[\)\]\}]/;
+					if($ch eq ',' && $d == 0) {
+						push @items, $cur;
+						$cur = '';
+						next;
+					}
+					$cur .= $ch;
+				}
+				push @items, $cur;
+				for my $item (@items) {
+					next unless $item =~ /^\s*(['"]?)([A-Za-z_]\w*)\1\s*=>/;
+					push @keys, $2 unless $seen{$2}++;
+				}
+			}
+		}
+	}
+
+	$self->{_module_hash_keys}{$name} = @keys ? \@keys : undef;
+	return $self->{_module_hash_keys}{$name};
 }
 
 # --------------------------------------------------
@@ -11080,7 +11224,8 @@ sub _constructor_refuses_direct_instantiation
 
 	my %declared = (ref($ctor_schema->{input}) eq 'HASH') ? %{$ctor_schema->{input}} : ();
 	while($content =~ /\$args\{\s*(['"]?)([\w:]+)\1\s*\}\s*or\s+croak\b/sg) {
-		return 1 unless(exists($declared{$2}));
+		my $key = $2;
+		return 1 unless(exists($declared{$key}) && !$declared{$key}{optional});
 	}
 
 	return 0;
