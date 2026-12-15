@@ -1,5 +1,40 @@
 Revision history for App-Test-Generator
 
+0.55	Tue Dec 15 05:09:35 PM EST 2026
+	[Bug fixes]
+	- Routines that take named arguments (`my (%args) = @_` or
+	  `my $args = { @_ }`) are fuzzed with their real keys.  The extractor
+	  used to read no parameters from them, or read one positional
+	  parameter named after the hash, so named-argument APIs were called
+	  wrongly and their defaults and guards were missed.  It now finds the
+	  keys, defaults such as `$args{timeout} // 15`, defined and non-empty
+	  guards, ref checks, and arrayref/hashref use, while leaving the
+	  invocant out
+	- POD `=item C<$name> (scalar, required)` and `=item * C<$name>`
+	  entries give their type, required state, and nested schema.  An
+	  arrayref of hashrefs documented in the prose is passed to the harness
+	  as hashref elements, not strings, and an `A or B` member list applies
+	  only to scalar parameters.  A row in a POD input table with no
+	  required/optional word is required
+	- Formal input specs accept arrayref type unions and `stringref` /
+	  `string_ref`, and PVS `schema` keys may be quoted.  Named hash entries
+	  are read by `ref()`, arithmetic/comparison and guard analysis; a
+	  `ref(...) eq 'SCALAR'` check now gives type `string`, not `scalar`
+	- File-handle detection ignores string literals, so prose such as
+	  `croak "cannot read $file"` is not taken as a filehandle use.
+	  `File::Spec->catdir` and `make_path` make a parameter a directory.
+	  Routines that read a file through `_read_file` or a copied alias are
+	  skipped as needing a real input file
+	- Constructor fuzzing uses a numeric representative for `number` and a
+	  non-empty arrayref for arrays with `min >= 1`, and treats an arrayref
+	  as holding live objects only when its elements really are objects.
+	  This removes false "needs a live object" skips
+	- Generated harnesses no longer warn `unhandled schema keyword schema`
+	  for nested schemas
+	- t/golden/ham-dxcc-lookup.yml follows the required bare-row rule
+	- This fixes the remaining Email::Abuse::Investigator t/all-fuzz.t
+	  failures with EXTENDED_TESTING=1
+
 0.54	Wed Dec  9 03:16:41 PM EST 2026
 	[Enhancements]
 	- test-generator-mutate --timeout now works: a mutant whose prove run

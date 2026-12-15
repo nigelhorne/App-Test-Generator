@@ -2615,6 +2615,21 @@ sub _analyze_method {
 		);
 	}
 
+	# A validator may leave a parameter optional so the body can explain why
+	# it is needed, and any style may refuse an empty arrayref.  The guards
+	# in the body still make that parameter required / non-empty.
+	for my $name (keys %{ $schema->{input} // {} }) {
+		my $spec = $schema->{input}{$name};
+		next unless ref($spec) eq 'HASH';
+		my $q = quotemeta($name);
+		my $field = qr/\$\w+\s*(?:->)?\s*\{\s*['"]?$q['"]?\s*\}/;
+		$spec->{optional} = 0
+			if $code =~ /\b(?:croak|die|confess)\b[^;]*\bunless\b[^;]*\bdefined\s*\(\s*$field\s*\)/s;
+		$spec->{min} = 1
+			if (($spec->{type} // '') eq 'arrayref')
+			   && $code =~ /\b(?:croak|die|confess)\b[^;]*\bunless\b[^;]*?\@\{\s*$field\s*\}/s;
+	}
+
 # ----------------------------------------
 # Legacy Output Analysis (unchanged)
 # ----------------------------------------
@@ -3463,7 +3478,7 @@ sub _extract_pvs_schema {
 		if(!defined($list)) {
 			my $next = $call->next_sibling();
 			next unless defined $next;
-			if($next->content() =~ /schema\s*=>\s*(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})/s) {
+			if($next->content() =~ /['"]?schema['"]?\s*=>\s*(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})/s) {
 				my $schema_text = $1;
 				next if $schema_text =~ $UNSAFE_KEYWORD_RE;
 				my $compartment = Safe->new();
@@ -4489,7 +4504,7 @@ sub _analyze_pod {
 		(?=^=head[1-6]\b|\z)
 	}{
 		my $section = $&;
-		$section =~ s{^=item(\s+\*\s*)C<\s*([A-Za-z_]\w*)\s*>}{
+		$section =~ s{^=item(\s+(?:\*\s+)?)C<\s*([A-Za-z_]\w*)\s*>}{
 			'=item' . $1 . 'C<$' . $2 . '>'
 		}gme;
 		$section;
@@ -4509,13 +4524,18 @@ sub _analyze_pod {
 
 		$params{$name} ||= { _source => SOURCE_POD };
 
+		# `=item C<$name> (arrayref of strings, required)` puts the type
+		# in parentheses, sometimes followed by `of ...`.
+		(my $type_desc = $desc) =~ s/\A\(([^)]+)\).*\z/$1/s;
+		$type_desc = $desc unless $desc =~ /\A\(/;
+
 		# Explicit typed form only:
 		#	$param - type (constraints)
-		if ($desc =~ /^\s*(string|integer|int|number|num|float|boolean|bool|array|arrayref|hash|hashref|any)\b(?:\s*\(([^)]+)\))?/i) {
+		if ($type_desc =~ /^\s*(scalar|string|integer|int|number|num|float|boolean|bool|array|arrayref|hash|hashref|any)\b/i) {
 			my $type = lc($1);
-			my $constraint = $2;
 
 			# Normalize type names
+			$type = 'string' if $type eq 'scalar';
 			$type = 'integer' if $type eq 'int';
 			$type = 'number' if $type eq 'num' || $type eq 'float';
 			$type = 'boolean' if $type eq 'bool';
@@ -4523,8 +4543,11 @@ sub _analyze_pod {
 			$type = 'hashref' if $type eq 'hash';
 
 			$params{$name}{type} = $type;
+			if(my $shape = _pod_nested_input_shape($type, $type_desc)) {
+				$params{$name}{schema} = $shape;
+			}
 
-			if ($constraint) {
+			if (my ($constraint) = $type_desc =~ /\(([^)]+)\)/) {
 				$self->_parse_constraints($params{$name}, $constraint);
 			}
 
@@ -4565,7 +4588,9 @@ sub _analyze_pod {
 			$params{$name}{_source} = SOURCE_POD;	# documentation, not a check
 		}
 
-		if(my $values = $self->_prose_memberof($desc)) {
+		(my $prose = $desc) =~ s/\A\s*\([^)]*\)\s*//s;
+		my $member_type = $params{$name}{type} // '';
+		if($member_type !~ /^(?:object|arrayref|hashref|coderef)$/ && (my $values = $self->_prose_memberof($prose))) {
 			$params{$name}{memberof} = $values;
 			$params{$name}{_source} = SOURCE_POD;	# documentation, not a check
 			$self->_log("  POD: $name memberof from prose: " . join(', ', @{$values}));
@@ -4724,6 +4749,8 @@ sub _analyze_pod {
 		my ($name, $text) = ($1 // $2, $3);
 		next unless $params{$name};
 		next if defined($params{$name}{memberof});
+		my $member_type = $params{$name}{type} // '';
+		next if $member_type =~ /^(?:object|arrayref|hashref|coderef)$/;
 
 		if(my $values = $self->_prose_memberof($text)) {
 			$params{$name}{memberof} = $values;
@@ -4755,15 +4782,21 @@ sub _analyze_pod {
 # --------------------------------------------------
 sub _map_formal_input_type {
 	my ($self, $spec) = @_;
-	# Accept both quoted  type => 'scalar'  and unquoted Params::Validate
-	# constants  type => OBJECT  (no quotes around the constant name).
-	return undef unless $spec =~ /\btype\s*=>\s*(?:['"]([^'"]+)['"]|([A-Z_]+))/i;
-	my $raw = lc(defined($1) ? $1 : $2);
-	$raw =~ s/\s+//g;
+	my @raw;
+	if($spec =~ /\btype\s*=>\s*\[([^\]]*)\]/i) {
+		@raw = ($1 =~ /['"]([^'"]+)['"]|([A-Z_]+)/g);
+		@raw = grep { defined } @raw;
+	} elsif($spec =~ /\btype\s*=>\s*(?:['"]([^'"]+)['"]|([A-Z_]+))/i) {
+		@raw = (defined($1) ? $1 : $2);
+	} else {
+		return undef;
+	}
 
 	my %map = (
 		scalar    => 'string',
 		scalarref => 'string',
+		stringref => 'string',
+		string_ref=> 'string',
 		str       => 'string',
 		string    => 'string',
 		int       => 'integer',
@@ -4783,8 +4816,12 @@ sub _map_formal_input_type {
 		coderef   => 'coderef',
 	);
 
-	for my $t (split /\|/, $raw) {
-		return $map{$t} if exists $map{$t};
+	for my $value (@raw) {
+		my $raw = lc($value);
+		$raw =~ s/\s+//g;
+		for my $t (split /\|/, $raw) {
+			return $map{$t} if exists $map{$t};
+		}
 	}
 	return undef;
 }
@@ -5210,6 +5247,8 @@ sub _apply_pod_input_table {
 		if($spec =~ /\boptional\b/i || $spec =~ /\bdefault\b/i) {
 			$p->{optional} = 1;
 		} elsif($spec =~ /\b(?:required|mandatory)\b/i) {
+			$p->{optional} = 0;
+		} else {
 			$p->{optional} = 0;
 		}
 
@@ -6623,7 +6662,9 @@ sub _prose_memberof {
 	$plain =~ s/\s+\z//;
 
 	my $list;
-	if($plain =~ /\b(?:one\s+of|valid\s+values?\s*(?:are|is)?\s*:?|allowed\s+values?\s*(?:are|is)?\s*:?|accepted\s+values?\s*(?:are|is)?\s*:?|permitted\s+values?\s*(?:are|is)?\s*:?)\s*(.+)$/i) {
+	if($plain =~ /\A([A-Za-z0-9_:.+-]+)\s+(?:or|and)\s+([A-Za-z0-9_:.+-]+)(?:[.,;:]|\s|$)/) {
+		$list = "$1, $2";
+	} elsif($plain =~ /\b(?:one\s+of|valid\s+values?\s*(?:are|is)?\s*:?|allowed\s+values?\s*(?:are|is)?\s*:?|accepted\s+values?\s*(?:are|is)?\s*:?|permitted\s+values?\s*(?:are|is)?\s*:?)\s*(.+)$/i) {
 		$list = $1;
 	} elsif($plain =~ /\b(?:must\s+be\s+)?either\s+(.+)$/i) {
 		$list = $1;
@@ -6811,7 +6852,7 @@ sub _analyze_code {
 
 	if($code =~ /(?:croak|die)\(.*\)\s+if\s*\(\s*scalar\(\@_\)\s*<\s*(\d+)\s*\)/s) {
 		my $required_count = $1;
-		my @param_names = sort { $params{$a}{position} <=> $params{$b}{position} } keys %params;
+		my @param_names = sort { ($params{$a}{position} // 0) <=> ($params{$b}{position} // 0) } keys %params;
 		for my $i (0 .. $required_count-1) {
 			$params{$param_names[$i]}{optional} = 0;
 			$self->_log("  CODE: $param_names[$i] marked required due to croak scalar check");
@@ -6923,11 +6964,11 @@ sub _analyze_parameter_type {
 	my $p = $$p_ref;
 
 	# Type inference from ref() checks
-	if ($code =~ /ref\s*\(\s*\$$param\s*\)\s*eq\s*['"](ARRAY|HASH|SCALAR)['"]/gi) {
+	if ($code =~ /ref\s*\(\s*(?:\$$param\b|\$\w+\s*(?:->)?\s*\{\s*['"]?$param['"]?\s*\})\s*\)\s*eq\s*['"](ARRAY|HASH|SCALAR)['"]/i) {
 		my $reftype = lc($1);
 		$p->{type} = $reftype eq 'array' ? 'arrayref' :
 					 $reftype eq 'hash' ? 'hashref' :
-					 'scalar';
+					 'string';
 		$self->_log("  CODE: $param is $p->{type} (ref check)");
 	}
 	# ISA checks for objects
@@ -7008,14 +7049,55 @@ sub _analyze_parameter_type {
 			$p->{_type_confidence} = 'heuristic';
 			$self->_log("  CODE: $param inferred as number (numeric operator)");
 		}
-		# Numeric comparison
+		# Numeric comparison (not the fat comma in a hash constructor)
 		elsif (
-			$ops_code =~ /\$$param\s*(?:==|!=|<=|>=|<|>)/ ||
-			$ops_code =~ /(?:==|!=|<=|>=|<|>)\s*\$$param/
+			do {
+				my $cmp = $ops_code;
+				$cmp =~ s/=>/  /g;
+				($cmp =~ /\$$param\s*(?:==|!=|<=|>=|<|>)/ ||
+				 $cmp =~ /(?:==|!=|<=|>=|<|>)\s*\$$param/)
+			}
 		) {
 			$p->{type} = 'number';
 			$p->{_type_confidence} = 'heuristic';
 			$self->_log("  CODE: $param inferred as number (numeric comparison)");
+		}
+	}
+
+	# Named-argument access (`$args{'parts'}`) behaves like the scalar
+	# variable for container operations.
+	my $named = qr/\$\w+\s*(?:->)?\s*\{\s*['"]?$param['"]?\s*\}/;
+	if (!$p->{type}) {
+		if ($code =~ /\@\{\s*(?:$named|\$$param\b)/ || $code =~ /push\s*\(\s*\@?(?:$named|\$$param\b)/) {
+			$p->{type} = 'arrayref';
+		} elsif ($code =~ /\%\{\s*(?:$named|\$$param\b)/ || $code =~ /$named\s*->\s*\{/) {
+			$p->{type} = 'hashref';
+		}
+	}
+
+	# An arrayref copied into a local array whose elements are then read as
+	# hashrefs holds hashrefs, not the strings a bare arrayref would get.
+	if(($p->{type} // '') eq 'arrayref' && !$p->{schema}) {
+		my @arrays;
+		while($code =~ /\bmy\s+\@(\w+)\s*=\s*\@\{\s*(?:$named|\$$param\b)/g) {
+			push @arrays, $1;
+		}
+		my @vars = @arrays;
+		for my $arr (@arrays) {
+			my $arr_re = quotemeta($arr);
+			while($code =~ /\bforeach\s+my\s+\$(\w+)\s*\(\s*\@(?:\s*$arr_re\b|\s*\{\s*\$$arr_re\b)/g) {
+				push @vars, $1;
+			}
+		}
+		while($code =~ /\bforeach\s+my\s+\$(\w+)\s*\(\s*\@\{\s*(?:$named|\$$param\b)/g) {
+			push @vars, $1;
+		}
+		for my $var (@vars) {
+			if($code =~ /\$$var\s*->\s*\{|\bref\s*\(\s*\$$var\s*\)\s*eq\s*['"]HASH['"]/i) {
+				$p->{schema} = { type => 'hashref' };
+				$self->_log("  CODE: $param elements are hashrefs");
+				last;
+			}
 		}
 	}
 }
@@ -7216,6 +7298,7 @@ sub _detect_filehandle_type {
 	my ($self, $p, $param, $code) = @_;
 
 	return unless defined $param && $param =~ /^\w+$/;
+	$code = _strip_literals($code);
 
 	# File handle operations.  The builtin has to be a name of its own: an
 	# underscore before it means a call such as _json_read($path), whose
@@ -7234,6 +7317,14 @@ sub _detect_filehandle_type {
 		$p->{isa} = 'IO::Handle';
 		$p->{semantic} = 'filehandle';
 		$self->_log("  ADVANCED: $param uses filehandle methods");
+		return;
+	}
+
+	# File::Spec->catdir or make_path on the value means a directory path.
+	if ($code =~ /(?:File::Spec\s*(?:::|->)\s*catdir|make_path)\s*\(\s*\$$param\b/) {
+		$p->{type} = 'string';
+		$p->{semantic} = 'directory';
+		$self->_log("  ADVANCED: $param is used as a directory");
 		return;
 	}
 
@@ -7630,6 +7721,41 @@ sub _extract_parameters_from_signature {
 			next if $name =~ /^(self|class|pkg|proto|klass)$/i;
 			$params->{$name} //= { _source => SOURCE_CODE, optional => 1, position => $pos++ };
 			$self->_log("  CODE: Found direct-index parameter '\$$name' at \$_[$2]");
+		}
+		return;
+	}
+
+	# Named arguments: my (%args) = @_, my ($self, %args) = @_, or
+	# my $args = { @_ };.  Keys are the hash elements read in the body.
+	my ($named_sig, $named_var);
+	if($code =~ /\bmy\s*\(\s*([^)]*?%\w+[^)]*)\)\s*=\s*\@_/s) {
+		$named_sig = $1;
+		($named_var) = $1 =~ /%\w+/g;
+		$named_var =~ s/\A%//;
+	} elsif($code =~ /\bmy\s+%(\w+)\s*=\s*\@_/s) {
+		$named_sig = '%' . $1;
+		$named_var = $1;
+	} elsif($code =~ /\bmy\s+\$(\w+)\s*=\s*\{\s*\@_\s*\}/s) {
+		$named_var = $1;
+	}
+	if(defined $named_var) {
+		if(defined $named_sig) {
+			my $pos = 0;
+			for my $decl (split /\s*,\s*/, $named_sig) {
+				last if $decl =~ /^\s*[\@%]/;
+				next unless $decl =~ /^\s*\$(\w+)/;
+				my $name = $1;
+				next if $name =~ /^(self|class|pkg|proto|klass)$/i;
+				$params->{$name} //= { _source => SOURCE_CODE, optional => 1 };
+				$params->{$name}{position} = $pos unless exists $params->{$name}{position};
+				$pos++;
+			}
+		}
+		while($code =~ /\$\Q$named_var\E\s*(?:->)?\s*\{\s*['"]?(\w+)['"]?\s*\}/g) {
+			my $key = $1;
+			next if $key =~ /^(self|class|pkg|proto|klass)$/i;
+			$params->{$key} //= { _source => SOURCE_CODE, optional => 1 };
+			$self->_log("  CODE: Found named argument '$key'");
 		}
 		return;
 	}
@@ -8329,6 +8455,17 @@ sub _extract_defaults_from_code {
 		$self->_log("  CODE: $param has default (from args): " . $self->_format_default($params->{$param}{_default}));
 	}
 
+	# Named argument defaults: $args{'timeout'} // 15
+	while ($code =~ /\$\w+\s*(?:->)?\s*\{\s*['"]?(\w+)['"]?\s*\}\s*(?:\/\/|\|\|)\s*([^;,\)\}\n]+)/g) {
+		my ($param, $value) = ($1, $2);
+		next unless exists $params->{$param};
+		next if exists $params->{$param}{_default};
+
+		$params->{$param}{_default} = $self->_clean_default_value($value, 1);
+		$params->{$param}{optional} = 1;
+		$self->_log("  CODE: $param has default (named): " . $self->_format_default($params->{$param}{_default}));
+	}
+
 	# Pattern for non-empty hashref
 	while ($code =~ /\$(\w+)\s*\|\|=\s*\{[^}]+\}/gs) {
 		my $param = $1;
@@ -8715,15 +8852,17 @@ sub _analyze_parameter_validation {
 	# Required/optional checks
 	my $is_required = 0;
 
+	my $access = qr/(?:\$$param\b|\$\w+\s*(?:->)?\s*\{\s*['"]?$param['"]?\s*\})/;
+
 	# Die/croak if not defined
-	if ($code =~ /(?:die|croak|confess)\s+[^;]*unless\s+(?:defined\s+)?\$$param/s) {
+	if ($code =~ /(?:die|croak|confess)\s+[^;]*unless\s+(?:defined\s+)?$access/s) {
 		$is_required = 1;
 	}
 
 	# A routine that refuses an empty value ("croak ... unless defined $x &&
 	# length $x") does not accept one, so the harness's empty-string case is
 	# an error rather than a survival case.
-	if($code =~ /(?:croak|die|confess)\b[^;]*\bunless\b[^;]*?(?:length\s*\(?\s*\$$param\b|defined\s+\$$param\b[^;]*?\blength\b)/s) {
+	if($code =~ /(?:croak|die|confess)\b[^;]*\bunless\b[^;]*?(?:length\s*\(?\s*$access|defined\s+$access\b[^;]*?\blength\b)/s) {
 		$is_required = 1;
 		$p->{_not_empty} = 1;
 		$self->_log("  CODE: $param must not be empty (the code rejects it)");
@@ -8744,7 +8883,7 @@ sub _analyze_parameter_validation {
 			} elsif (ref($default_value) eq 'HASH') {
 				$p->{type} = 'hashref';
 			} elsif ($default_value eq 'undef') {
-				$p->{type} = 'scalar';	# undef can be any scalar
+				$p->{type} = 'string';	# undef can be any scalar
 			} elsif (defined $default_value && !ref($default_value)) {
 				$p->{type} = 'string';
 			}
@@ -9577,7 +9716,7 @@ sub _analyze_relationships {
 	# and modern-signature methods get relationship analysis too
 	my %params;
 	$self->_extract_parameters_from_signature(\%params, $code);
-	my @param_names = sort { $params{$a}{position} <=> $params{$b}{position} } keys %params;
+	my @param_names = sort { ($params{$a}{position} // 0) <=> ($params{$b}{position} // 0) } keys %params;
 
 	return [] unless @param_names;
 
@@ -10588,14 +10727,25 @@ sub _requires_input_file
 
 		# The value is often copied out of %args under another name first.
 		my @names = ($p);
-		while($body =~ /\bmy\s+\$(\w+)\s*=\s*\$args\{\s*['"]?$p['"]?\s*\}\s*;/g) {
+		while($body =~ /\bmy\s+\$(\w+)\s*=\s*\$args(?:\s*->\s*|\s*)\{\s*['"]?$p['"]?\s*\}\s*;/g) {
 			push @names, quotemeta($1) if($1 ne $param);
+		}
+		for(1..3) {
+			my $v = '(?:' . join('|', @names) . ')';
+			my @added;
+			while($body =~ /(?:\bmy\s+)?\$(\w+)\s*=\s*\$$v\b/g) {
+				my $name = quotemeta($1);
+				next if(grep { $_ eq $name } @names);
+				push @added, $name;
+			}
+			last unless(@added);
+			push @names, @added;
 		}
 		my $v = '(?:' . join('|', @names) . ')';
 
 		# A file whose contents are read, not merely tested for existence.
 		return 'needs an existing input file whose contents it parses'
-			if($body =~ /\b(?:PPI::Document->new|_load_schema|_slurp|read_file|slurp_file)\s*\(\s*\$$v\b/
+			if($body =~ /\b(?:PPI::Document->new|_load_schema|_slurp|_read_file|read_file|slurp_file)\s*\(\s*\$$v\b/
 			   || $body =~ /\bopen\b\s*\(?[^;]*['"]<[^;]*\$$v\b/);
 
 		my $tests_existence = ($body =~ /-[ef]\s+\$args\{\s*['"]?$p['"]?\s*\}/)
@@ -10742,7 +10892,7 @@ sub _constructor_live_object_param_reasons
 			   ($content =~ /$field\s*(?:->\s*)?\[\s*[^\]]+\s*\]\s*->\s*\w+/)
 			|| ($content =~ /\bblessed\s*\(\s*$field\s*(?:->\s*)?\[\s*[^\]]+\s*\]\s*\)/);
 
-		next unless($empty_guard || $elements_are_objects);
+		next unless($elements_are_objects);
 
 		$reasons{$param} = $empty_guard
 			? "needs a non-empty arrayref of live objects in '$param'"
@@ -10942,6 +11092,7 @@ sub _ctor_representative_args {
 	my %REP = (
 		string   => 'test',
 		integer  => 42,
+		number   => 3.14,
 		float    => 3.14,
 		boolean  => 1,
 		hashref  => {},
@@ -10973,9 +11124,13 @@ sub _ctor_representative_args {
 			$args{$param_name} = [ { '_stub' => $spec->{_stub_elements} } ];
 			next;
 		}
-		my $type = $spec->{type} // 'string';
+					my $type = $spec->{type} // 'string';
 		unless (exists $REP{$type}) {
 			return undef;
+		}
+		if(($type eq 'arrayref') && ($spec->{min} // 0) >= 1) {
+			$args{$param_name} = [ 'test' ];
+			next;
 		}
 		$args{$param_name} = $REP{$type};
 	}

@@ -1103,7 +1103,7 @@ sub fuzz_inputs
 			}
 			foreach my $field(keys %input) {
 				next if($field =~ /^_/);	# Ignore comments
-				if(!grep({ $_ eq $field } ('type', 'min', 'max', 'sample_max', 'optional', 'matches', 'can', 'memberof', 'position', 'named'))) {
+				if(!grep({ $_ eq $field } ('type', 'min', 'max', 'sample_max', 'optional', 'matches', 'can', 'memberof', 'position', 'named', 'schema'))) {
 					carp "unhandled schema keyword '$field'; skipping";
 					next;
 				}
@@ -2507,7 +2507,7 @@ sub generate_tests
 		_note_documented_constraint($field, $spec);
 		foreach my $field(keys %{$spec}) {
 			next if($field =~ /^_/);	# Ignore comments
-			if(!grep({ $_ eq $field } ('type', 'min', 'max', 'sample_max', 'optional', 'matches', 'can', 'position', 'named', 'memberof', 'semantic', 'isa'))) {
+			if(!grep({ $_ eq $field } ('type', 'min', 'max', 'sample_max', 'optional', 'matches', 'can', 'position', 'named', 'memberof', 'semantic', 'isa', 'schema'))) {
 				carp "unhandled schema keyword '$field'; skipping";
 				next;
 			}
