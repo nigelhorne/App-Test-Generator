@@ -2967,6 +2967,10 @@ sub run_test
 	}
 
 	my $status = delete $case->{'_STATUS'} || $output->{'_STATUS'};
+	# A schema whose output is always DIES can be given no generated value
+	# that survives: a per-case OK (a BOM or other boundary probe) is not a
+	# promise the routine accepts anything.
+	$status = 'DIES' if(($output->{'_STATUS'} // '') eq 'DIES');
 	# A routine whose contract reports invalid input by returning undef is
 	# not also required to croak: a generated case that expects a death
 	# accepts that documented signal instead.
