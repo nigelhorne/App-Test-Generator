@@ -1989,17 +1989,44 @@ sub _extract_package_name {
 	if(!defined($document)) {
 		$document = $self->{_document};
 	}
-	my $pkgs = $document->find('PPI::Statement::Package') || [];
-	if(@$pkgs == 0) {
-		my $package_stmt = $document->find_first('PPI::Statement::Package');
-		return $package_stmt ? $package_stmt->namespace() : '';
-	}
+	my $pkgs = _package_statements($document);
+	return '' unless(@$pkgs);
 	$self->{_package_name} //= $pkgs->[0]->namespace();
 	if(@$pkgs > 1) {
 		$self->{_multiple_packages} = 1;
 		$self->_log("  Multiple packages; analyzing " . $pkgs->[0]->namespace() . " only");
 	}
 	return $pkgs->[0]->namespace();
+}
+
+# PPI with Perl-Critic/PPI#346 parses perl's class feature: a
+# class is a PPI::Statement::Package, a method a PPI::Statement::Sub.  Older
+# PPI sees neither, and class/method/field is handled by the regex scan in
+# _find_methods.  Leave classes out of the package list so both PPIs give
+# the same schemas: otherwise a package plus a class counts as a
+# multi-package file and every routine is skipped.
+sub _package_statements {
+	my $document = $_[0];
+
+	my $pkgs = $document->find('PPI::Statement::Package') || [];
+	return [ grep { !_starts_with_word($_, 'class') } @$pkgs ];
+}
+
+sub _is_class_method {
+	my $sub = $_[0];
+
+	return _starts_with_word($sub, 'method')
+		|| (_starts_with_word($sub, 'my') && do {
+			my $second = $sub->schild(1);
+			$second && $second->isa('PPI::Token::Word') && $second->content eq 'method';
+		});
+}
+
+sub _starts_with_word {
+	my ($stmt, $word) = @_;
+
+	my $first = $stmt->schild(0);
+	return $first && $first->isa('PPI::Token::Word') && $first->content eq $word;
 }
 
 # True when a node belongs to the primary (first) package of the document.
@@ -2058,7 +2085,7 @@ sub _find_methods {
 	my ($self, $document) = @_;
 
 	my $subs = $document->find('PPI::Statement::Sub') || [];
-	my $pkgs = $document->find('PPI::Statement::Package') || [];
+	my $pkgs = _package_statements($document);
 	# Only fetch statements that begin with a Moose modifier keyword —
 	# fetching ALL PPI::Statement nodes on a large file returns thousands
 	# of nodes and then discards nearly all of them in the loop below.
@@ -2072,6 +2099,8 @@ sub _find_methods {
 		my $name = $sub->name();
 
 		next unless defined $name;	# Skip anonymous routines
+		# The class scan below finds methods, with their class's fields
+		next if _is_class_method($sub);
 		# A file may define helper packages after the main one; their subs
 		# are not part of the module under test.
 		next unless $self->_in_primary_package($sub, $pkgs);

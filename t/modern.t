@@ -290,6 +290,8 @@ END_MODULE
 
     my $connect = $schemas->{connect};
     ok($connect->{_fields}, 'Found field declarations');
+    ok(!(grep { exists $_->{skip} } values %$schemas), 'a class does not make it a multi-package file');
+    is($connect->{_class}, 'DatabaseConnection', 'connect is attributed to its class');
 
     # Check field -> parameter mapping
     ok($connect->{_fields}{host}, 'host field found');

@@ -2,6 +2,10 @@ Revision history for App-Test-Generator
 
 0.55	Tue Dec 15 05:09:35 PM EST 2026
 	[Bug fixes]
+	- A file with a `package` and a `class` block is no longer treated as a
+	  multi-package file, and its methods keep their class and fields, when
+	  PPI parses the class feature (Perl-Critic/PPI#346).  Older PPI
+	  gives the same schemas (GitHub issue #14)
 	- Routines that take named arguments (`my (%args) = @_` or
 	  `my $args = { @_ }`) are fuzzed with their real keys.  The extractor
 	  used to read no parameters from them, or read one positional

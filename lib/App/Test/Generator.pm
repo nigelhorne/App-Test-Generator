@@ -233,7 +233,7 @@ From Perl:
   App::Test::Generator->generate('t/conf/abs.yml', 't/add_fuzz.t');
 
   # Holy grail mode - read a Perl file, generate tests, and run them
-  # This is a long way away yet, but see t/schema_input.t for a proof of concept
+  # This is some way away yet, but see t/schema_input.t for a proof of concept
   my $extractor = App::Test::Generator::SchemaExtractor->new(
     input_file => 'lib/App/Test/Generator/Template.pm',
     output_dir => '/tmp',
