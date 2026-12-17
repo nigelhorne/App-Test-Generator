@@ -85,6 +85,8 @@ Readonly my $INT32_MAX => 2_147_483_647;
 # --------------------------------------------------
 Readonly my $BOOLEAN_SCORE_THRESHOLD => 30;
 
+=encoding utf8
+
 =head1 NAME
 
 App::Test::Generator::SchemaExtractor - Extract test schemas from Perl modules
@@ -99,340 +101,362 @@ our $VERSION = '0.54';
 
 =head1 SYNOPSIS
 
-	use App::Test::Generator::SchemaExtractor;
+Pattern 1: write one schema file for each routine of a module.
 
-	my $extractor = App::Test::Generator::SchemaExtractor->new(
-		input_file => 'lib/MyModule.pm',
-		output_dir => 'schemas/',
-		verbose	=> 1,
-	);
+    use App::Test::Generator::SchemaExtractor;
 
-	my $schemas = $extractor->extract_all();
+    my $extractor = App::Test::Generator::SchemaExtractor->new(
+        input_file => 'lib/My/Module.pm',
+        output_dir => 'schemas',
+    );
+    my $schemas = $extractor->extract_all();
+
+    print "Wrote schemas/$_.yml\n" for sort keys %{$schemas};
+
+Then make and run a test from one of the files, in the shell:
+
+    fuzz-harness-generator -r schemas/greet.yml
+
+Pattern 2: look at the schemas in memory.  Nothing is written to disk, so
+C<output_dir> is not needed.
+
+    my $schemas = App::Test::Generator::SchemaExtractor->new(
+        input_file => 'lib/My/Module.pm',
+    )->extract_all(no_write => 1);
+
+    for my $name (sort keys %{$schemas}) {
+        my $input = $schemas->{$name}{input} || {};
+        print "$name takes: ", join(', ', sort keys %{$input}), "\n";
+    }
+
+Pattern 3: find places where the documentation and the code disagree.
+
+    my $extractor = App::Test::Generator::SchemaExtractor->new(
+        input_file => 'lib/My/Module.pm',
+        strict_pod => 'warn',
+    );
+    my $schemas = $extractor->extract_all(no_write => 1);
+
+    print $extractor->generate_pod_validation_report($schemas), "\n";
+
+Pattern 4: list the schemas that a person should check first.
+
+    for my $name (sort keys %{$schemas}) {
+        print "Please check $name\n" if $schemas->{$name}{_low_confidence};
+    }
+
+Pattern 5: handle a file that cannot be read, without stopping the program.
+
+    my $schemas = eval {
+        App::Test::Generator::SchemaExtractor->new(input_file => $path)
+            ->extract_all(no_write => 1);
+    };
+    warn "Skipping $path: $@" unless $schemas;
 
 =head1 DESCRIPTION
 
-App::Test::Generator::SchemaExtractor analyzes Perl modules and generates
-structured YAML schema files suitable for automated test generation by L<App::Test::Generator>.
-This module employs
-static analysis techniques to infer parameter types, constraints, and
-method behaviors directly from your source code.
+This module reads the source code of a Perl module and works out how each
+of its routines should be called: which arguments it takes, what type each
+one has, what limits apply, and what comes back.  It writes the answer for
+each routine to a small text file, called a I<schema>.
+L<App::Test::Generator> reads a schema and writes a test program from it.
 
-=head2 Analysis Methods
+Most people do not need to use this module directly.  The command
+C<extract-schemas> does the same job from the shell:
 
-The extractor combines multiple analysis approaches for a comprehensive schema generation:
+    extract-schemas --output-dir schemas lib/My/Module.pm
+
+Your module is read, not run.  There is one exception, which is off unless
+you ask for it: see C<allow_signature_exec> in L</new>.
+
+=head2 Words used in this document
 
 =over 4
 
-=item * B<POD Documentation Analysis>
+=item * B<Schema>
 
-Parses embedded documentation to extract:
-  - Parameter names, types, and descriptions from =head2 sections
-  - Method signatures with positional parameters
-  - Return value specifications from "Returns:" sections
-  - Constraints (ranges, patterns, required/optional status)
-    (in a formal C<=head4 Input> spec, C<required =E<gt> 1> means
-    C<optional: 0> and an explicit C<optional> flag wins; a bare list of
-    C<name =E<gt> { ... }> entries with no outer braces contributes only
-    its top-level C<required> flags)
-  - Semantic type detection (email, URL, filename)
+A description of one routine: its arguments, its result, and how to call
+it.  In memory it is a Perl hash reference.  On disk it is a YAML file.
 
-=item * B<Code Pattern Detection>
+=item * B<YAML>
 
-Analyzes source code using PPI to identify:
-  - Method signatures and parameter extraction patterns
-  - Type validation (ref(), isa(), blessed())
-  - Constraint patterns (length checks, numeric comparisons, regex matches)
-  - Return statement analysis and value type inference
-  - Object instantiation requirements and accessor methods
+A simple text format for lists and C<name: value> pairs.
 
-=item * B<Signature Analysis>
+=item * B<POD>
 
-Examines method declarations for:
-  - Parameter names and positional information
-  - Instance vs. class method detection
-  - Method modifiers (Moose-style before/after/around)
-  - Various parameter declaration styles (shift, @_ assignment)
+Plain Old Documentation: the documentation text inside a Perl file, such as
+the text you are reading now.
 
-=item * B<Heuristic Inference>
+=item * B<Harness>
 
-Applies Perl-specific domain knowledge:
-  - Boolean return detection from method names (is_*, has_*, can_*)
-  - Common Perl idioms and coding patterns
-  - Context awareness (scalar vs list, wantarray usage)
-  - Object-oriented patterns (constructors, accessors, chaining)
+The test program that L<App::Test::Generator> makes from a schema.
+
+=item * B<Fuzzing>
+
+Testing a routine with a large number of made-up values.
+
+=item * B<Invocant>
+
+The thing on the left of the arrow in C<< $object->method() >>.  Perl
+passes it as the first argument, usually called C<$self> or C<$class>.  It is
+never listed in a schema.
+
+=item * B<Position>
+
+The place of an argument in the call, counted from 0 and not counting the
+invocant.  In C<< $object->move($x, $y) >>, C<$x> has position 0.
 
 =back
+
+=head2 What you need
+
+=over 4
+
+=item * One Perl source file for each object.  To read a whole distribution,
+make one object for each C<.pm> file.
+
+=item * A directory for the schema files, unless you use C<no_write>.  It
+is created if it does not exist.
+
+=back
+
+You do not need to have the modules that your file uses installed.
+
+=head2 Where the information comes from
+
+For each argument the extractor looks in several places.  When two places
+disagree, the one higher in this list wins:
+
+=over 4
+
+=item 1. A C<=head3 Input> or C<=head4 Input> section in the POD.  See
+L</Writing POD that gives good schemas>.
+
+=item 2. A call to a validator in the code, such as
+L<Params::Validate::Strict>.
+
+=item 3. Other POD text, such as C<=item CE<lt>$nameE<gt> (string, required)> or
+C<$name - string>.
+
+=item 4. The code: the routine's signature, C<field> declarations, checks
+such as C<croak unless ref($x) eq 'HASH'>, comparisons, patterns and
+defaults.
+
+=back
+
+There is one exception.  If the POD text in item 3 says C<string> and the
+code clearly shows another type, the type from the code is used.  C<string>
+is often only a loose description.
+
+Each argument has a C<_source> that says where it came from: C<input_spec>,
+C<validator>, C<pod>, C<code>, C<signature> or C<field>.  It matters for
+testing.  Only C<validator> means that the routine was seen to check the
+type, so only then does the harness expect a value of the wrong type to
+fail.  An argument from a signature that has a type or a default value is
+marked C<pod>.
+
+A limit can come from another place than the argument.
+C<_constraint_source> then says where each of C<min>, C<max>, C<memberof>,
+C<matches>, C<nomatch> and C<notmemberof> came from.
+
+=head2 Writing POD that gives good schemas
+
+The best way to get a correct schema is to state it in the POD, under a
+heading that is the name of the routine:
+
+    =head2 greet
+
+        my $text = $obj->greet($name);
+
+    =head4 Input
+
+        {
+            name => { type => 'string', min => 1, max => 20, position => 0 },
+        }
+
+    =head4 Output
+
+        { type => 'string' }
+
+    =cut
+
+    sub greet {
+        my ($self, $name) = @_;
+        return "Hello, $name";
+    }
+
+Rules for an Input section:
+
+=over 4
+
+=item * Indent the block, as for any code example in POD.  Text and comment
+lines may come before it.
+
+=item * An argument is required, unless it has C<< optional => 1 >>.  If
+both C<optional> and C<required> are given, C<optional> is used.
+
+=item * An argument with no C<type> is left open: the extractor does not guess
+one.
+
+=item * Give C<position> when the routine is called with a plain list of
+values.  Leave it out when the routine is called with C<< name => value >>
+pairs.
+
+=item * C<type> may be quoted (C<'integer'>) or a L<Params::Validate>
+constant (C<SCALAR>).
+
+=item * A nested C<< schema => { ... } >> describes what is inside a hash
+reference or an array reference.
+
+=back
+
+The outer brackets of an Output section have a meaning:
+
+    { type => 'hashref' }        one value, a hash reference
+    [ ... ]                      one value, an array reference
+    ( { type => 'hashref' } )    a list of values
 
 =head2 Generated Schema Structure
 
-The extracted schemas follow this YAML structure:
+This is the file that the C<greet> example above gives, if its class has a
+C<new> that needs no arguments:
 
-    function: method_name
-    module: Package::Name
+    ---
+    config:
+      close_stdin: 1
+      dedup: 1
+      test_empty: 1
+      test_non_ascii: 0
+      test_nuls: 0
+      test_security: 0
+      test_undef: 0
+    function: greet
     input:
-      param1:
-        type: string
-        min: 3
-        max: 50
+      name:
+        _constraint_source:
+          max: input_spec
+          min: input_spec
+        _source: input_spec
+        max: 20
+        min: 1
         optional: 0
         position: 0
-      param2:
-        type: integer
-        min: 0
-        max: 100
-        optional: 1
-        position: 1
+        type: string
+    module: My::Module
+    new: {}
     output:
-      type: boolean
-      value: 1
-    new: Package::Name # if object instantiation required
-    config:
-      test_empty: 1
-      test_nuls: 0
-      test_undef: 0
-      test_non_ascii: 0
+      type: string
 
-=head2 Advanced Detection Capabilities
+After this the file has comment lines, which say how to run it and how sure
+the extractor is.
+
+The main keys are:
 
 =over 4
 
-=item * B<Accessor Method Detection>
+=item * C<function> and C<module>
 
-Automatically identifies getter, setter, and combined accessor methods
-by analyzing common patterns like C<return $self-E<gt>{property}> and
-C<$self-E<gt>{property} = $value>.
+The routine and the package it is in.
 
-=item * B<Params::Get Integration>
+=item * C<input>
 
-Recognises parameters extracted via C<Params::Get::get_params('key', \@_)>,
-treating the quoted key as a named parameter equivalent to a traditional
-C<my ($self, $key) = @_> signature.  This prevents false positives from
-C<--strict-pod> when the method body never declares an explicit C<$key>
-variable.
+One entry for each argument.  There is no C<input> key when no arguments
+were found.
 
-=item * B<Direct-Index Self Style>
+=item * C<output>
 
-Recognises C<my $self = $_[0]> as a valid method-invocant pattern.  Parameters
-at C<$_[1]>, C<$_[2]>, etc. are extracted as positional parameters.  Without
-this, the signature fallback would incorrectly pick up C<my (...) = @_> from
-inner closures defined in the method body and treat those variables as the
-outer method's parameters.
+What the routine returns.  It is empty (C<{}>) when nothing could be worked
+out.
 
-=item * B<Boolean Return Inference>
+=item * C<new>
 
-Detects boolean-returning methods through multiple signals:
-  - Method name patterns (is_*, has_*, can_*)
-  - Return patterns (consistent 1/0 returns)
-  - POD descriptions ("returns true on success")
-  - Ternary operators with boolean results
+Only for a method that needs an object.  A hash gives the arguments to pass
+to C<new>; C<{}> means no arguments.  C<~> (YAML for C<undef>) means that
+the object cannot be made automatically, so the routine is not fuzzed.
 
-=item * B<Context Awareness>
+=item * C<skip>
 
-Identifies methods that use C<wantarray> and can return different
-values in scalar vs list context.
+A sentence that says why the routine cannot be fuzzed, for example because it
+sends a network request.  The harness reports the sentence and does no tests.
 
-=item * B<Object Lifecycle Management>
+=item * C<config>
 
-Detects instance methods requiring object instantiation and
-automatically adds the C<new> field to schemas.
+Switches for the harness.  They are described in L<App::Test::Generator>.
+The extractor adds some of them only when needed: for example
+C<test_extra_argument: 0> for a routine that cannot accept an extra argument.
 
-=item * B<Enhanced Object Detection>
+=item * C<relationships>
 
-The extractor includes sophisticated object detection capabilities that go beyond simple instance method identification:
+Rules that join two or more arguments.  See L</RELATIONSHIP DETECTION>.
+
+=back
+
+The hash reference in memory has more keys than the file.  The extra ones
+start with C<_>, for example C<_analysis> and C<_notes>.  They explain how
+the result was reached, and they can change between versions.
+
+=head2 When an object is needed
+
+A method is given a C<new> key, so that the harness can make an object
+first.  To fill it in, the extractor reads the class's own C<new>:
 
 =over 4
 
-=item * B<Factory Method Recognition>
+=item * Each required argument gets a simple value of its type.
 
-Automatically identifies methods that create and return object instances, such as methods named C<create_*>, C<make_*>, C<build_*>, or C<get_*>. Factory methods are correctly classified as class methods that don't require pre-existing objects for testing.
+=item * An optional object that the harness cannot imitate, such as a cache,
+is left out.
 
-=item * B<Singleton Pattern Detection>
+=item * If C<new> has a true-or-false option called C<online>, it is turned
+off, so that the tests do not send requests to a server.
 
-Recognizes singleton patterns through multiple signals: method names like C<instance> or C<get_instance>, static variables holding instance references, lazy initialization patterns (C<$instance ||= new()>), and consistent return of the same instance variable.
-
-=item * B<Constructor Parameter Analysis>
-
-Examines C<new> methods to determine required and optional parameters, validation requirements, and default values. This enables test generators to provide appropriate constructor arguments when object instantiation is needed.
-
-A constructor that rejects an empty arrayref, or calls methods on (or
-checks C<blessed> on) the elements of a required arrayref parameter, needs
-live objects that a YAML fixture cannot hold.  Its C<new> schema gets a
-C<skip> reason such as C<needs a non-empty arrayref of live objects in
-'databases'>, and its instance methods are emitted with C<new: ~> so
-harnesses skip them.
-
-=item * B<Inheritance Relationship Handling>
-
-Detects parent classes through C<use parent>, C<use base>, and C<@ISA> declarations. Identifies when methods use C<SUPER::> calls and determines whether the current class or a parent class constructor should be used for object instantiation.
-
-=item * B<External Object Dependency Detection>
-
-Identifies when methods create or depend on objects from other classes, enabling proper test setup with mock objects or real dependencies.
+=item * If C<new> needs something that cannot be made up, such as a database
+connection, its schema gets a C<skip> reason and the methods of the class
+get C<new: ~>.
 
 =back
 
-These enhancements ensure that generated test schemas accurately reflect the object-oriented structure of the code, leading to more meaningful and effective test generation.
-
-=back
+Routines that make objects themselves, such as C<create_*> and C<instance>,
+are called without one.
 
 =head2 Confidence Scoring
 
-Each generated schema includes detailed confidence assessments:
+The extractor says how sure it is about the input and about the output.  The
+words come from a score:
 
-=over 4
+    high        60 or more
+    medium      35 to 59
+    low         15 to 34
+    very_low    1 to 14
+    none        nothing was found
 
-=item * B<High Confidence>
+C<< $schema->{_analysis}{overall_confidence} >> is the worse of the two.
+See C<confidence_threshold> in L</new> for how to mark weak schemas.
 
-Multiple independent analysis sources converge on consistent,
-well-constrained parameters with explicit validation logic and
-comprehensive documentation.
-
-=item * B<Medium Confidence>
-
-Reasonable evidence from code patterns or partial documentation,
-but may lack comprehensive constraints or have some ambiguities.
-
-=item * B<Low Confidence>
-
-Minimal evidence - primarily based on naming conventions,
-default assumptions, or single-source analysis.
-
-=item * B<Very Low Confidence>
-
-Barely any detectable signals - schema should be thoroughly
-reviewed before use in test generation.
-
-=back
-
-=head2 Use Cases
-
-=over 4
-
-=item * B<Automated Test Generation>
-
-Generate comprehensive test suites with L<App::Test::Generator> using
-extracted schemas as input. The schemas provide the necessary structure
-for generating both positive and negative test cases.
-
-=item * B<API Documentation Generation>
-
-Supplement existing documentation with automatically inferred interface
-specifications, parameter requirements, and return types.
-
-=item * B<Code Quality Assessment>
-
-Identify methods with poor documentation, inconsistent parameter handling,
-or unclear interfaces that may benefit from refactoring.
-
-=item * B<Refactoring Assistance>
-
-Detect method dependencies, object instantiation requirements, and
-parameter usage patterns to inform refactoring decisions.
-
-=item * B<Legacy Code Analysis>
-
-Quickly understand the interface contracts of legacy Perl codebases
-without extensive manual code reading.
-
-=back
-
-=head2 Integration with Testing Ecosystem
-
-The generated schemas are specifically designed to work with the
-L<App::Test::Generator> ecosystem:
-
-    # Extract schemas from your module
-    my $extractor = App::Test::Generator::SchemaExtractor->new(...);
-    my $schemas = $extractor->extract_all();
-
-    # Use with test generator (typically as separate steps)
-    # fuzz-harness-generator -r schemas/method_name.yml
-
-=head2 Limitations and Considerations
-
-=over 4
-
-=item * B<Dynamic Code Patterns>
-
-Highly dynamic code (string evals, AUTOLOAD, symbolic references)
-may not be fully detected by static analysis.
-
-=item * B<Complex Validation Logic>
-
-Sophisticated validation involving multiple parameters or external
-dependencies may require manual schema refinement.
-
-=item * B<Confidence Heuristics>
-
-Confidence scores are based on heuristics and should be reviewed
-by developers familiar with the codebase.
-
-=item * B<Perl Idiom Recognition>
-
-Some Perl-specific idioms may require custom pattern recognition
-beyond the built-in detectors.
-
-=item * B<Documentation Dependency>
-
-Analysis quality improves significantly with comprehensive POD
-documentation following consistent patterns.
-
-=item * B<Multi-Package Files>
-
-Only the first package in a file is analysed.  A file that declares
-additional packages, such as a small error class, is still extracted, but
-its schemas carry a C<skip> reason so generated harnesses are not run
-against it.  Perl 5.38 C<class> blocks are not detected in such a file:
-the C<class>/C<method> scan reads the whole source, so it runs only when
-the file declares at most one C<package>.
-
-=back
-
-=head2 Best Practices for Optimal Results
-
-=over 4
-
-=item * B<Comprehensive POD Documentation>
-
-Write detailed POD with explicit parameter documentation using
-consistent patterns like C<$param - type (constraints), description>.
-
-=item * B<Consistent Coding Patterns>
-
-Use consistent parameter validation patterns and method signatures
-throughout your codebase.
-
-=item * B<Schema Review Process>
-
-Review and refine automatically generated schemas, particularly
-those with low confidence scores.
-
-=item * B<Descriptive Naming>
-
-Use descriptive method and parameter names that clearly indicate
-purpose and expected types.
-
-=item * B<Progressive Enhancement>
-
-Start with automatically generated schemas and progressively
-refine them based on test results and code understanding.
-
-=back
-
-The module is particularly valuable for large codebases where manual schema
-creation would be prohibitively time-consuming, and for maintaining test
-coverage as code evolves through continuous integration pipelines.
+A low level does not mean that the schema is wrong.  It means that a person
+should check it.
 
 =head2 Advanced Type Detection
 
-The schema extractor includes enhanced type detection capabilities that identify specialized Perl types beyond basic strings and integers.
-L<DateTime> and L<Time::Piece> objects are detected through isa() checks and method call patterns, while date strings (ISO 8601, YYYY-MM-DD) and UNIX timestamps are recognized through regex validation and numeric range checks.
-File handles and file paths are identified via I/O operations and file test operators, coderefs are detected through ref() checks and invocation patterns, and enum-like parameters are extracted from validation code including regex patterns (C</^(a|b|c)$/>), hash lookups, grep statements, and if/elsif chains.
-These detected types are preserved in the generated YAML schemas with appropriate semantic annotations, enabling test generators to create more accurate and meaningful test cases.
+The extractor also recognises some special kinds of value:
+
+=over 4
+
+=item * L<DateTime> and L<Time::Piece> objects, date strings and UNIX
+timestamps
+
+=item * File handles, file names and directories
+
+=item * Code references
+
+=item * Values from a fixed list, checked with a pattern such as
+C</^(a|b|c)$/>, a hash lookup, C<grep>, or a chain of C<if>/C<elsif>
+
+=back
 
 =head3 Example Advanced Type Schema
 
-For a method like:
+For this method:
 
     sub process_event {
         my ($self, $timestamp, $status, $callback) = @_;
@@ -442,36 +466,47 @@ For a method like:
         $callback->($timestamp, $status);
     }
 
-The extractor generates:
+the C<input> part of the file is:
 
-    ---
-    function: process_event
-    module: MyModule
     input:
-      timestamp:
-        type: integer
-        # min: 0
-        # max: 2147483647
-        position: 0
-        _note: Unix timestamp
-	semantic: unix_timestamp
-      status:
-        type: string
-        enum:
-          - active
-          - pending
-          - complete
-        position: 1
-        _note: 'Must be one of: active, pending, complete'
       callback:
-        type: coderef
+        _note: CODE reference - provide sub { } in tests
+        _source: code
+        optional: 1
         position: 2
-        _note: 'CODE reference - provide sub { } in tests'
+        type: coderef
+      status:
+        _note: 'Must be one of: active, pending, complete'
+        _source: validator
+        enum:
+        - active
+        - pending
+        - complete
+        matches: ^(active|pending|complete)$
+        optional: 0
+        position: 1
+        type: string
+      timestamp:
+        _constraint_source:
+          min: code
+        _note: UNIX timestamp
+        _source: code
+        max: 2147483647
+        min: 0
+        optional: 0
+        position: 0
+        type: integer
+
+This also shows why a person should check the result.  The code needs a
+C<$timestamp> above 1000000000, but the schema has the general limits of a
+timestamp.  The callback is in fact required, but the schema says that it is
+optional.
 
 =head1 RELATIONSHIP DETECTION
 
-The schema extractor detects relationships and dependencies between parameters,
-enabling more sophisticated validation and test generation.
+Some routines have rules about which arguments may be used together.  The
+extractor finds these rules in C<die>, C<croak> and C<confess> statements and
+writes them under C<relationships>.
 
 =head2 Relationship Types
 
@@ -565,284 +600,6 @@ Generated schema:
 
 =back
 
-=head2 Default Value Extraction
-
-The extractor comprehensively extracts default values from both code and POD documentation:
-
-=head3 Code Pattern Recognition
-
-Extracts defaults from multiple Perl idioms:
-
-=over 4
-
-=item * Logical OR operator: C<$param = $param || 'default'>
-
-=item * Defined-or operator: C<$param //= 'default'>
-
-=item * Ternary operator: C<$param = defined $param ? $param : 'default'>
-
-=item * Unless conditional: C<$param = 'default' unless defined $param>
-
-=item * Chained defaults: C<$param = $param || $self->{_default} || 'fallback'>
-
-=item * Multi-line patterns: C<$param = {} unless $param>
-
-=back
-
-=head3 POD Pattern Recognition
-
-Extracts defaults from documentation:
-
-=over 4
-
-=item * Standard format: C<Default: 'value'>
-
-=item * Alternative format: C<Defaults to: 'value'>
-
-=item * Inline format: C<Optional, default: 'value'>
-
-=item * Parameter lists: C<$param - type, default 'value'>
-
-=back
-
-=head3 Value Processing
-
-Properly handles:
-
-=over 4
-
-=item * String literals with quotes and escape sequences
-
-=item * Numeric values (integers and floats)
-
-=item * Boolean values (true/false converted to 1/0)
-
-=item * Empty data structures ([] and {})
-
-=item * Special values (undef, __PACKAGE__)
-
-=item * Complex expressions (preserved as-is when unevaluatable)
-
-=item * Quote operators (q{}, qq{}, qw{})
-
-=back
-
-=head3 Type Inference
-
-When a parameter has a default value but no explicit type annotation,
-the type is automatically inferred from the default:
-
-    $options = {}        # inferred as hashref
-    $items = []          # inferred as arrayref
-    $count = 42          # inferred as integer
-    $ratio = 3.14        # inferred as number
-    $enabled = 1         # inferred as boolean
-
-=head2 Context-Aware Return Analysis
-
-The extractor provides comprehensive analysis of method return behavior,
-including context sensitivity, error handling conventions, and method chaining patterns.
-
-When a method's POD contains a C<=head4 Output> block in
-L<Params::Validate::Strict> schema format, the C<type> declared there is
-used as the authoritative output type and takes precedence over all
-heuristic code analysis:
-
-    =head4 Output
-
-        {
-            type => 'hashref',
-        }
-
-This is the recommended way to document methods whose return type would
-otherwise be misidentified (e.g. a method that returns C<$self-E<gt>{cache}>
-where the cache happens to hold a hashref).
-
-Using parentheses as the outer container emits C<type: array>, indicating a
-list-returning method.  L<App::Test::Generator> 0.39+ (with L<Test::Returns>
-0.03+) captures these results in list context automatically:
-
-    =head4 Output
-
-        (
-            {
-                type => 'hashref',
-            },
-            ...
-        )
-
-=head3 List vs Scalar Context Detection
-
-Automatically detects methods that return different values based on calling context:
-
-    sub get_items {
-        my $self = $_[0];
-        return wantarray ? @items : scalar(@items);
-    }
-
-Detection captures:
-
-=over 4
-
-=item * C<_context_aware> flag - Method uses wantarray
-
-=item * C<_list_context> - Type returned in list context (e.g., 'array')
-
-=item * C<_scalar_context> - Type returned in scalar context (e.g., 'integer')
-
-=back
-
-Recognizes both ternary operator patterns and conditional return patterns.
-
-=head3 Void Context Methods
-
-Identifies methods that don't return meaningful values:
-
-=over 4
-
-=item * Setters (C<set_*> methods)
-
-=item * Mutators (C<add_*, remove_*, delete_*, clear_*, reset_*, update_*>)
-
-=item * Loggers (C<log, debug, warn, error, info>)
-
-=item * Methods with only empty returns
-
-=back
-
-Example:
-
-    sub set_name {
-        my ($self, $name) = @_;
-        $self->{name} = $name;
-        return;  # Void context
-    }
-
-Sets C<_void_context> flag and C<type =E<gt> 'void'>.
-
-=head3 Method Chaining Detection
-
-Identifies chainable methods that return C<$self> for fluent interfaces:
-
-    sub set_width {
-        my ($self, $width) = @_;
-        $self->{width} = $width;
-        return $self;  # Chainable
-    }
-
-Detection provides:
-
-=over 4
-
-=item * C<_returns_self> - Returns invocant for chaining
-
-=item * C<class> - The class name being returned
-
-=back
-
-Also detects chaining documentation in POD (keywords: "chainable", "fluent interface",
-"returns self", "method chaining").
-
-=head3 Error Return Conventions
-
-Analyzes how methods signal errors:
-
-B<Pattern Detection:>
-
-=over 4
-
-=item * C<undef_on_error> - Explicit C<return undef if/unless condition>
-
-=item * C<implicit_undef> - Bare C<return if/unless condition>
-
-=item * C<empty_list> - C<return ()> for list context errors
-
-=item * C<zero_on_error> - Returns 0/false for boolean error indication
-
-=item * C<exception_handling> - Uses eval blocks with error checking
-
-=back
-
-B<Example Analysis:>
-
-    sub fetch_user {
-        my ($self, $id) = @_;
-
-        return undef unless $id;        # undef_on_error
-        return undef if $id < 0;        # undef_on_error
-
-        return $self->{users}{$id};
-    }
-
-Results in:
-
-    _error_return: 'undef'
-    _success_failure_pattern: 1
-    _error_handling: {
-        undef_on_error: ['$id', '$id < 0']
-    }
-
-B<Success/Failure Pattern:>
-
-Methods that return different types for success vs. failure are flagged with
-C<_success_failure_pattern>. Common patterns:
-
-=over 4
-
-=item * Returns value on success, undef on failure
-
-=item * Returns true on success, false on failure
-
-=item * Returns data on success, empty list on failure
-
-=back
-
-=head3 Success Indicator Detection
-
-Methods that always return true (typically for side effects):
-
-    sub update_status {
-        my ($self, $status) = @_;
-        $self->{status} = $status;
-        return 1;  # Success indicator
-    }
-
-Sets C<_success_indicator> flag when method consistently returns 1.
-
-=head3 Schema Output
-
-Enhanced return analysis adds these fields to method schemas:
-
-    output:
-      type: boolean              # Inferred return type
-      _context_aware: 1           # Uses wantarray
-      _list_context:
-        type: array
-      _scalar_context:
-        type: integer
-      _returns_self: 1               # Returns $self
-      _void_context: 1            # No meaningful return
-      _success_indicator: 1       # Always returns true
-      _error_return: undef        # How errors are signaled
-      _success_failure_pattern: 1 # Mixed return types
-      _error_handling:            # Detailed error patterns
-        undef_on_error: [...]
-        exception_handling: 1
-
-This comprehensive analysis enables:
-
-=over 4
-
-=item * Better test generation (testing both contexts, error paths)
-
-=item * Documentation generation (clear error conventions)
-
-=item * API design validation (consistent error handling)
-
-=item * Contract specification (precise return behavior)
-
-=back
-
 =head2 Example
 
 For a method like:
@@ -878,346 +635,220 @@ The extractor generates:
         operator: ==
         value: 443
         description: When ssl is specified, port must equal 443
+      - type: mutually_exclusive
+        params: [port, ssl]
+        description: Cannot specify both port and ssl
+      - type: conditional_requirement
+        if: port
+        then_required: host
+        description: When port is specified, host is required
+
+The last two are not useful.  The first of them is wrong: C<$port> and C<$ssl>
+can be used together, if C<$port> is 443.  The second says the same as the
+C<dependency> rule.  Remove such entries from the YAML file by hand.
+
+=head2 Default Value Extraction
+
+An argument with a default value is optional.  Defaults are found in the
+code:
+
+    $param = $param || 'default';
+    $param //= 'default';
+    $param = defined $param ? $param : 'default';
+    $param = 'default' unless defined $param;
+    $param = $param || $self->{_default} || 'fallback';   # gives 'fallback'
+    $param = {} unless $param;
+
+in a signature (C<sub f($param = 5)>), and in the POD:
+
+    Default: 'value'
+    Defaults to: 'value'
+    Optional, default: 'value'
+    $param - string, default 'value'
+
+When nothing else gives the type, the default is used to guess it:
+
+    $options //= {};     hashref
+    $items //= [];       arrayref
+    sub f($count = 5)    integer, but only in a signature
+
+In the body of a routine, a plain number such as C<$count //= 42> gives
+C<string>, because the routine may accept other text as well.
+
+The value is in C<_default> in memory.  It is not written to the YAML file.
+
+=head2 Context-Aware Return Analysis
+
+The extractor reads the C<return> statements of a routine to find out what it
+returns.  If the POD has a C<=head4 Output> section, that section is used
+instead.  See L</Writing POD that gives good schemas>.
+
+It can add these keys to C<output>:
+
+=over 4
+
+=item * C<_context_aware>, C<_list_context>, C<_scalar_context>
+
+The routine uses C<wantarray>, so it gives different results in list and in
+scalar context:
+
+    return wantarray ? @items : scalar(@items);
+
+=item * C<_returns_self>
+
+The method returns its own object, so that calls can be joined together:
+C<< $obj->set_width(5)->set_height(3) >>.  C<type> is then C<object> and
+C<isa> is the class.
+
+=item * C<_success_indicator>
+
+The routine always returns 1.
+
+=item * C<_void_context>
+
+Every C<return> is empty, so there is no result to test.  C<type> is then
+C<void>.
+
+=item * C<_void_context_hint>
+
+The name of the routine suggests that its result is not important: C<setter>
+for C<set_*>, C<mutator> for names such as C<add_*> and C<delete_*>, or
+C<logger> for names such as C<log> and C<warn>.  It is only a hint, and it
+does not change C<type>.
+
+=item * C<_error_return>
+
+What comes back when something is wrong, for example C<undef> or
+C<empty_list>.
+
+=item * C<_error_handling> (in memory only)
+
+The details.  The keys are C<undef_on_error> (C<return undef if ...>),
+C<implicit_undef> (C<return if ...>), C<empty_list> (C<return ()>) and
+C<exception_handling> (the code uses C<eval>).
+
+=item * C<_success_failure_pattern>
+
+The routine returns a value when it works and C<undef> when it does not.
+
+=back
+
+For example, this method:
+
+    sub fetch_user {
+        my ($self, $id) = @_;
+
+        return undef unless $id;
+        return undef if $id < 0;
+
+        return $self->{users}{$id};
+    }
+
+gives, in memory:
+
+    output => {
+        type                     => 'string',
+        _error_return            => 'undef',
+        _success_failure_pattern => 1,
+        _error_handling          => {
+            type           => 'string',
+            undef_on_error => [ '$id', '$id < 0' ],
+        },
+    }
+
+The C<string> is a guess: the code does not show what is stored under
+C<users>.
 
 =head1 MODERN PERL FEATURES
 
-This module adds support for:
+Newer Perl syntax is recognised automatically.  Your file is only read, so it
+can use syntax that is newer than the Perl that runs the extractor.
 
 =head2 Subroutine Signatures (Perl 5.20+)
 
-    sub connect($host, $port = 3306, %options) {
-        ...
-    }
+    sub connect($host, $port = 3306, $database = undef) { ... }
 
-Extracts: required params, optional params with defaults, slurpy params
+C<$host> is required.  C<$port> and C<$database> are optional because they have
+defaults.  C<$port> is an integer because its default is one.
 
-=head2 Type Constraints (Perl 5.36+)
+A final C<%options> or C<@rest> becomes an optional argument of type C<hash>
+or C<array>.
 
-    sub calculate($x :Int, $y :Num) {
-        ...
-    }
+=head2 Type Constraints in Signatures
 
-Recognizes: Int, Num, Str, Bool, ArrayRef, HashRef, custom classes
+    sub calculate($x :Int, $y :Num, $name :Str = "result") { ... }
 
-=head3 Subroutine Attributes
+Perl itself does not accept this syntax.  It is for code that uses a module
+which adds it.  These names are known:
 
-    sub get_value :lvalue :Returns(Int) {
-        ...
-    }
+    :Int      :Integer    integer
+    :Num      :Number     number
+    :Str      :String     string
+    :Bool     :Boolean    boolean
+    :ArrayRef :Array      arrayref
+    :HashRef  :Hash       hashref
+    :ClassName            object, with isa set to the class
 
-Detects: :lvalue, :method, :Returns(Type), custom attributes
+=head2 Subroutine Attributes
+
+    sub total :Returns(Int) :method { ... }
+
+Attributes are recorded in C<< $schema->{_attributes} >>, here as
+C<< { Returns => 'Int', method => 1 } >>.  They do not change C<output>.
+To set the output type, write a C<=head4 Output> section.
 
 =head2 Postfix Dereferencing (Perl 5.20+)
 
-    my @array = $arrayref->@*;
-    my %hash = $hashref->%*;
-    my @slice = $arrayref->@[1,3,5];
-
-Tracks usage of modern dereferencing syntax
+Use of syntax such as C<< $ref->@* >> is recorded in
+C<< $schema->{_modern_features}{postfix_dereferencing} >>.  The keys are
+C<array_deref>, C<hash_deref>, C<scalar_deref>, C<code_deref>,
+C<array_slice> and C<hash_slice>.
 
 =head2 Field Declarations (Perl 5.38+)
-
-    field $host :param = 'localhost';
-    field $port :param(port_number) = 3306;
-    field $logger :param :isa(Log::Any);
-
-Extracts fields and maps them to parameters
-
-=head2 Modern Perl Features Support
-
-The schema extractor supports modern Perl syntax introduced in versions 5.20, 5.36, and 5.38+.
-
-=head3 Subroutine Signatures (Perl 5.20+)
-
-Automatically extracts parameters from native Perl signatures:
-
-    use feature 'signatures';
-
-    sub connect($host, $port = 3306, $database = undef) {
-        ...
-    }
-
-Extracted schema includes:
-
-=over 4
-
-=item * Parameter positions
-
-=item * Optional vs required parameters
-
-=item * Default values from signature
-
-=item * Slurpy parameters (@array, %hash)
-
-=back
-
-B<Example:>
-
-    # Signature with defaults
-    sub process($file, %options) { ... }
-
-    # Extracts:
-    # $file: position 0, required
-    # %options: named: 1, optional, slurpy hash
-
-=head3 Type Constraints in Signatures (Perl 5.36+)
-
-Recognizes type constraints in signature parameters:
-
-    sub calculate($x :Int, $y :Num, $name :Str = "result") {
-        return $x + $y;
-    }
-
-Supported constraint types:
-
-=over 4
-
-=item * C<:Int, :Integer> -> integer
-
-=item * C<:Num, :Number> -> number
-
-=item * C<:Str, :String> -> string
-
-=item * C<:Bool, :Boolean> -> boolean
-
-=item * C<:ArrayRef, :Array> -> arrayref
-
-=item * C<:HashRef, :Hash> -> hashref
-
-=item * C<:ClassName> -> object with isa constraint
-
-=back
-
-Type constraints are combined with defaults when both are present.
-
-=head3 Subroutine Attributes
-
-Extracts and documents subroutine attributes:
-
-    sub get_value :lvalue {
-        my $self = shift;
-        return $self->{value};
-    }
-
-    sub calculate :Returns(Int) :method {
-        my ($self, $x, $y) = @_;
-        return $x + $y;
-    }
-
-Recognized attributes stored in C<_attributes> field:
-
-=over 4
-
-=item * C<:lvalue> - Method can be assigned to
-
-=item * C<:method> - Explicitly marked as method
-
-=item * C<:Returns(Type)> - Declares return type
-
-=item * Custom attributes with values: C<:MyAttr(value)>
-
-=back
-
-=head3 Postfix Dereferencing (Perl 5.20+)
-
-Detects usage of postfix dereferencing syntax:
-
-    use feature 'postderef';
-
-    sub process_array {
-        my ($self, $arrayref) = @_;
-        my @array = $arrayref->@*;        # Array dereference
-        my @slice = $arrayref->@[1,3,5];  # Array slice
-        return @array;
-    }
-
-    sub process_hash {
-        my ($self, $hashref) = @_;
-        my %hash = $hashref->%*;          # Hash dereference
-        return keys %hash;
-    }
-
-Tracked features stored in C<_modern_features>:
-
-=over 4
-
-=item * C<array_deref> - Uses C<-E<gt>@*>
-
-=item * C<hash_deref> - Uses C<-E<gt>%*>
-
-=item * C<scalar_deref> - Uses C<-E<gt>$*>
-
-=item * C<code_deref> - Uses C<-E<gt>&*>
-
-=item * C<array_slice> - Uses C<-E<gt>@[...]>
-
-=item * C<hash_slice> - Uses C<-E<gt>%{...}>
-
-=back
-
-=head3 Field Declarations (Perl 5.38+)
-
-Extracts field declarations from class syntax and maps them to method parameters:
 
     use feature 'class';
 
     class DatabaseConnection {
-        field $host :param = 'localhost';
-        field $port :param = 3306;
+        field $host     :param = 'localhost';
         field $username :param(user);
-        field $password :param;
-        field $logger :param :isa(Log::Any);
+        field $logger   :param :isa(Log::Any);
 
-        method connect() {
-            # Fields available as instance variables
-        }
+        method connect($timeout = 5) { ... }
     }
 
-Field attributes:
+A field marked C<:param> is an argument of the constructor.  It is added to the
+C<input> of the methods of the class, with C<_source: field>.
+C<:param(user)> gives it another name, C<:isa(Class)> gives it a class, and
+a default makes it optional.  Everything known about the fields is in
+C<< $schema->{_fields} >>.
+
+=head1 TEST HINTS
+
+A schema in memory can have a C<_yamltest_hints> key.  It holds values that
+are worth testing:
 
 =over 4
 
-=item * C<:param> - Field is a constructor parameter (uses field name)
+=item * C<boundary_values>
 
-=item * C<:param(name)> - Field maps to parameter with different name
+Numbers close to a limit.  They come from comparisons in the code, and a
+few common ones are added.
 
-=item * C<:isa(Class)> - Type constraint for the field
+=item * C<invalid_inputs>
 
-=item * Default values in field declarations
+Values that the routine probably refuses.
 
-=back
+=item * C<valid_inputs>
 
-Extracted schema includes both field information in C<_fields> and merged parameter
-information in C<input>, allowing proper validation of class constructors.
+Values taken from examples in the POD.
 
-=head3 Mixed Modern and Traditional Syntax
+=item * C<equivalence_classes>
 
-The extractor handles code that mixes modern and traditional syntax:
-
-    sub modern($x, $y = 5) {
-        # Modern signature with default
-    }
-
-    sub traditional {
-        my ($self, $x, $y) = @_;
-        $y //= 5;  # Traditional default in code
-        # Both extract same parameter information
-    }
-
-Priority order for parameter information:
-
-=over 4
-
-=item 1. Signature declarations (highest priority)
-
-=item 2. Field declarations (for class methods)
-
-=item 3. POD documentation
-
-=item 4. Code analysis (lowest priority)
+Not used yet.  It is always empty.
 
 =back
 
-This ensures that explicit declarations in signatures take precedence over
-inferred information from code analysis.
-
-=head3 Backwards Compatibility
-
-All modern Perl feature detection is optional and automatic:
-
-=over 4
-
-=item * Traditional C<sub> declarations continue to work
-
-=item * Code without modern features extracts parameters as before
-
-=item * Modern features are additive - they enhance rather than replace existing extraction
-
-=item * Each parameter carries one C<_source> value -- C<validator>, C<input_spec>, C<pod>, C<code>, C<signature> or C<field> -- which the harness uses for its type-checking decisions
-
-=item * Each constraint that can come from more than one place also carries its own provenance in C<_constraint_source>, a hashref keyed by C<min>, C<max>, C<memberof>, C<matches>, C<nomatch> and C<notmemberof>.  A minimum documented in POD and a maximum enforced by the code on the same field therefore stay separate decisions: the documented one is a hint for valid data, the enforced one is a check
-
-=back
-
-=head2 _yamltest_hints
-
-Each method schema returned by L</extract_all> now optionally includes a
-C<_yamltest_hints> key, which provides guidance for automated test generation
-based on the code analysis.
-
-This is intended to help L<App::Test::Generator> create meaningful tests,
-including boundary and invalid input cases, without manually specifying them.
-
-The structure is a hashref with the following keys:
-
-=over 4
-
-=item * boundary_values
-
-An arrayref of numeric values that represent boundaries detected from
-comparisons in the code. These are derived from literals in statements
-like C<$x < 0> or C<$y >= 255>. The generator can use these to create
-boundary tests.
-
-Example:
-
-    _yamltest_hints:
-      boundary_values: [0, 1, 100, 255]
-
-=item * invalid_inputs
-
-An arrayref of values that are likely to be rejected by the method,
-based on checks like C<defined>, empty strings, or numeric validations.
-
-Example:
-
-    _yamltest_hints:
-      invalid_inputs: [undef, '', -1]
-
-=item * equivalence_classes
-
-An arrayref intended to capture detected equivalence classes or patterns
-among inputs. Currently this is empty by default, but future enhancements
-may populate it based on detected input groupings.
-
-Example:
-
-    _yamltest_hints:
-      equivalence_classes: []
-
-=back
-
-=head3 Usage
-
-When calling C<extract_all>, each method schema will include
-C<_yamltest_hints> if any hints were detected:
-
-    my $schemas = $extractor->extract_all;
-    my $hints  = $schemas->{example_method}->{_yamltest_hints};
-
-You can then feed these hints into automated test generators to produce
-negative tests, boundary tests, and parameter-specific test cases.
-
-=head3 Notes
-
-=over 4
-
-=item * Hints are inferred heuristically from code and validation statements.
-
-=item * Not all inputs are guaranteed to be detected; the feature is additive
-and will never remove information from the schema.
-
-=item * Currently, equivalence classes are not populated, but the field exists
-for future extension.
-
-=item * Boundary and invalid input hints are deduplicated to avoid repeated
-test values.
-
-=back
-
-=head3 Examples
-
-Given a method like:
+For example, this routine:
 
     sub example {
         my ($x) = @_;
@@ -1226,158 +857,160 @@ Given a method like:
         return $x * 2;
     }
 
-After running:
+gives:
 
-    my $extractor = App::Test::Generator::SchemaExtractor->new(
-        input_file => 'TestHints.pm',
-        output_dir => '/tmp',
-        quiet    => 1,
-    );
+    _yamltest_hints => {
+        boundary_values     => [ -1, 0, 1, 2, 100 ],
+        invalid_inputs      => [ 'undef', -1 ],
+        valid_inputs        => [],
+        equivalence_classes => [],
+    }
 
-    my $schemas = $extractor->extract_all;
-
-The schema for the method "example" will include:
-
-    $schemas->{example} = {
-        function => 'example',
-        _confidence => {
-            input  => 'unknown',
-            output => 'unknown',
-        },
-        input => {
-            x => {
-                type     => 'scalar',
-                optional => 0,
-            }
-        },
-        output => {
-            type => 'scalar',
-        },
-        _yamltest_hints => {
-            boundary_values => [0, 1],
-            invalid_inputs  => [undef, -1],
-            equivalence_classes => [],
-        },
-        _notes => '...',
-        _analysis => {
-            input_confidence  => 'low',
-            output_confidence => 'unknown',
-            confidence_factors => {
-                input  => {...},
-                output => {...},
-            },
-            overall_confidence => 'low',
-        },
-        _fields => {},
-        _modern_features => {},
-        _attributes => {},
-    };
+Note that the first invalid input is the word C<undef>, not the Perl value.
 
 =head1 METHODS
 
 =head2 new
 
-Construct a new SchemaExtractor for a given Perl source file.
+Make an extractor for one Perl source file.
 
     my $extractor = App::Test::Generator::SchemaExtractor->new(
-        input_file           => 'lib/MyModule.pm',  # Required
-        output_dir           => 'schemas/',         # Optional - only needed if writing schemas
-        verbose              => 1,                  # Default: 0
-        include_private      => 1,                  # Default: 0
-        max_parameters       => 50,                 # Default: 20
-        confidence_threshold => 0.7,               # Default: 0.5
-        strict_pod           => 0|1|2,              # Default: 0 (off)
-        allow_signature_exec => 1,                  # Default: 0 (off)
+        input_file => 'lib/My/Module.pm',
+        output_dir => 'schemas',
     );
 
 =head3 Arguments
 
+Give them as C<< name => value >> pairs or as one hash reference.  A single
+string is taken as C<input_file>.
+
 =over 4
 
-=item * C<$input_file>
+=item * C<input_file>
 
-Path to the Perl source file to analyse. Required. Must exist on disk.
+The Perl file to read.  Required.  It must be an existing file, not a
+directory.
 
 =item * C<output_dir>
 
-Directory to write generated schema YAML files. Optional - only
-required if C<_write_schema> will be called. Callers passing
-C<no_write =E<gt> 1> to C<extract_all> do not need to supply it.
+The directory for the schema files.  It is needed only when files are
+written, so you can leave it out if you call C<extract_all> with
+C<no_write>.
 
 =item * C<verbose>
 
-Print progress messages to stdout during analysis. Optional, default 0.
+If true, print progress messages to standard output.  Default: 0.
 
 =item * C<include_private>
 
-Include methods whose names begin with C<_> in the analysis. Optional,
-default 0. Methods whose name begins with C<_new>, C<_init>, or
-C<_build> are always included regardless of this setting (a prefix
-match, so e.g. C<_build_attribute> and C<_init_logger> qualify too,
-matching common Moose builder/initializer naming conventions).
+If true, also read routines whose names start with C<_>.  Default: 0.
+Routines whose names start with C<_new>, C<_init> or C<_build> are always
+read.
 
 =item * C<max_parameters>
 
-Safety limit on the number of parameters analysed per method to prevent
-runaway processing on pathological code. Optional, default 20.
+A safety limit for strange code: how many arguments of one routine are
+studied in detail.  The names of further arguments are still listed.
+Default: 20.
 
 =item * C<confidence_threshold>
 
-Minimum confidence score (0.0-1.0) below which a schema is marked with
-C<_low_confidence =E<gt> 1>. Optional, default 0.5.
+A number from 0 to 1 that decides which schemas are marked with
+C<< _low_confidence => 1 >>.  Default: 0.5.  The overall level is compared
+with it:
+
+    0                    nothing is marked
+    up to 0.25           none
+    up to 0.5            none and very_low
+    more than 0.5        none, very_low and low
+
+C<medium> and C<high> are never marked.
 
 =item * C<strict_pod>
 
-Controls POD/code agreement validation. C<0> disables validation,
-C<1> emits warnings, C<2> croaks on first disagreement. Also accepts
-the strings C<off>, C<warn>, and C<fatal>. Optional, default 0.
+What to do when the POD and the code disagree.  Default: 0.
+
+    0, off, none             do not compare them
+    1, warn, warning         warn, and continue
+    2, fatal, die, error     stop at the first disagreement
+
+Upper and lower case are the same.  A routine with no POD is not checked.
 
 =item * C<allow_signature_exec>
 
-Opt-in flag allowing extraction of parameter types from a
-L<Type::Params> C<signature_for()> declaration. This requires actually
-running the C<signature_for> expression (sliced from the target
-module's own source) in a forked C<perl -T> process, since
-L<Type::Params> types are runtime objects that cannot be introspected
-statically. Every other extraction path in this module is static
-(L<PPI>-only) analysis that never executes any of the target module's
-code; this is the one exception. Optional, default 0 (the
-C<signature_for> path is silently skipped, with a warning under
-C<verbose>, when off). Only enable this for modules whose code you
-already trust enough to execute.
+If true, the C<signature_for> declarations of L<Type::Params> are B<run>, in a
+separate Perl process, to find the argument types.  Default: 0.
+
+This is the only option that runs code from the file you are reading.  There
+are checks that refuse dangerous code, but they cannot catch everything.  Use
+it only for files that you trust.
 
 =back
 
 =head3 Returns
 
-A blessed hashref. Croaks if C<input_file> is missing or does not
-exist on disk.
+An C<App::Test::Generator::SchemaExtractor> object.
 
 =head3 Side effects
 
-Reads and parses the input file using L<PPI> at construction time.
+Checks that the file exists.  The file is not read until you call
+L</extract_all>.
 
-=head3 API specification
+=head3 EXAMPLE
+
+    my $extractor = App::Test::Generator::SchemaExtractor->new({
+        input_file      => 'lib/My/Module.pm',
+        include_private => 1,
+        strict_pod      => 'fatal',
+    });
+
+=head3 MESSAGES
+
+=over 4
+
+=item C<< Usage: Params::Get->... >>
+
+C<new> was called with no arguments.  Give it an C<input_file>.
+
+=item C<input_file required>
+
+Arguments were given, but C<input_file> was not one of them.
+
+=item C<< Input file 'FILE' does not exist >>
+
+There is no plain file with that name.  Check the spelling, and the
+directory that your program runs in.
+
+=item C<< Invalid value for --strict-pod: 'VALUE' (use off|warn|fatal) >>
+
+C<strict_pod> is not one of the values listed above.  An empty string is
+also refused.
+
+=back
+
+=head3 API SPECIFICATION
 
 =head4 input
 
     {
-        input_file           => { type => SCALAR },
-        output_dir           => { type => SCALAR,  optional => 1 },
-        verbose              => { type => SCALAR,  optional => 1 },
-        include_private      => { type => SCALAR,  optional => 1 },
-        max_parameters       => { type => SCALAR,  optional => 1 },
-        confidence_threshold => { type => SCALAR,  optional => 1 },
-        strict_pod           => { type => SCALAR,  optional => 1 },
-        allow_signature_exec => { type => SCALAR,  optional => 1 },
+        input_file           => { type => 'string' },
+        output_dir           => { type => 'string',  optional => 1 },
+        verbose              => { type => 'boolean', optional => 1 },
+        include_private      => { type => 'boolean', optional => 1 },
+        max_parameters       => { type => 'integer', optional => 1, min => 0 },
+        confidence_threshold => { type => 'number',  optional => 1, min => 0, max => 1 },
+        strict_pod           => { type => 'string',  optional => 1 },
+        allow_signature_exec => { type => 'boolean', optional => 1 },
     }
 
 =head4 output
 
     {
-        type => OBJECT,
+        type => 'object',
         isa  => 'App::Test::Generator::SchemaExtractor',
     }
+
+The mathematical description is in L</FORMAL SPECIFICATION>.
 
 =cut
 
@@ -1412,13 +1045,9 @@ sub new {
 
 =head2 extract_all
 
-Extract schemas for all qualifying methods in the module and return
-them as a hashref.
+Read the file and make a schema for each of its routines.
 
     my $schemas = $extractor->extract_all();
-
-    # Suppress writing .yml files to disk
-    my $schemas = $extractor->extract_all(no_write => 1);
 
 =head3 Arguments
 
@@ -1426,62 +1055,93 @@ them as a hashref.
 
 =item * C<no_write>
 
-When true, schema files are not written to C<output_dir>. The returned
-hashref is still fully populated. Useful when the caller wants to
-inspect or augment schemas before deciding whether to write them.
-Optional, default 0.
+If true, no files are written.  You still get all the schemas back.
+Default: 0.
 
 =back
 
 =head3 Returns
 
-A hashref mapping method name strings to schema hashrefs. Each schema
-contains at minimum the keys C<function>, C<module>, C<input>,
-C<output>, and C<_analysis>. See L</Generated Schema Structure> for
-the full structure.
+A hash reference.  The keys are the names of the routines and the values are
+the schemas.  It is empty (C<{}>) when the file has no routines.  See
+L</Generated Schema Structure>.
 
 =head3 Side effects
 
-Parses the input file with L<PPI>. Writes one YAML file per method to
-C<output_dir> unless C<no_write> is set. Creates C<output_dir> if it
-does not exist and writing is enabled.
+Reads the file.  Unless C<no_write> is true, creates C<output_dir> if needed
+and writes one file called F<ROUTINE.yml> for each routine.  A file that has
+the same name is replaced.
 
 =head3 Notes
 
-Private methods (names beginning with C<_>) are excluded unless
-C<include_private =E<gt> 1> was passed to C<new>. Duplicate method
-names are deduplicated with a warning logged to stdout in verbose mode.
+Routines whose names start with C<_> are left out, unless you gave
+C<include_private> to L</new>.  If a name is used twice in the file, only the
+first one is read.
 
-POD/code agreement validation is applied if C<strict_pod> was set in
-C<new>. At level 2 (fatal), the first disagreement causes an immediate
-croak.
+The files are written at the end.  If C<strict_pod> is C<fatal> and a
+disagreement is found, no file is written.
 
-=head3 API specification
+=head3 EXAMPLE
+
+    my $schemas = $extractor->extract_all(no_write => 1);
+
+    my $name = $schemas->{greet}{input}{name};
+    print "name is a $name->{type}\n";
+    print "name is required\n" unless $name->{optional};
+
+=head3 MESSAGES
+
+=over 4
+
+=item C<< Failed to parse FILE >>
+
+L<PPI>, the module that reads Perl code, could not understand the file.  One
+cause is a routine or variable name with letters that are not ASCII.
+
+=item C<< output_dir must be provided to new() when writing schema files >>
+
+Give C<output_dir> to C<new>, or call C<< extract_all(no_write => 1) >>.
+
+=item C<< [POD STRICT] POD/Code disagreement in method 'NAME': ... >>
+
+The POD and the code do not agree.  It is a warning or an error, depending on
+C<strict_pod>.  Correct whichever one is wrong.
+
+=item C<A getset accessor function can have at most one argument>
+
+A method both reads and stores one value of the object, but more than one
+argument was found for it.  Check its POD for names that are not arguments.
+
+=item C<Setter can not return data other than $self>
+
+A method stores a value and returns an object of another class.
+
+=item C<Unsafe signature expression -- rejected to prevent code execution>
+
+C<allow_signature_exec> is on, and a C<signature_for> declaration has code
+that is not allowed.  Turn the option off for this file.
+
+=item C<Manually set config-E<gt>properties to 1 in FILE>
+
+A warning.  The POD describes an argument as an email address, a URL or a path.
+To have such values generated, set C<properties: 1> under C<config> in the
+schema file.
+
+=back
+
+=head3 API SPECIFICATION
 
 =head4 input
 
     {
-        self     => { type => OBJECT, isa => 'App::Test::Generator::SchemaExtractor' },
-        no_write => { type => SCALAR, optional => 1 },
+        no_write => { type => 'boolean', optional => 1 },
     }
 
 =head4 output
 
-    {
-        type => HASHREF,
-        keys => {
-            '*' => {
-                type => HASHREF,
-                keys => {
-                    function  => { type => SCALAR  },
-                    module    => { type => SCALAR  },
-                    input     => { type => HASHREF },
-                    output    => { type => HASHREF },
-                    _analysis => { type => HASHREF },
-                },
-            },
-        },
-    }
+    { type => 'hashref' }
+
+The mathematical description is in L</FORMAL SPECIFICATION>.
 
 =cut
 
@@ -13484,12 +13144,10 @@ sub _types_are_compatible {
 
 =head2 generate_pod_validation_report
 
-Generate a human-readable report of all POD/code disagreements found
-across a set of extracted schemas.
+Make a report, for people to read, of the places where the POD and the code
+disagree.
 
-    my $schemas = $extractor->extract_all(no_write => 1);
-    my $report  = $extractor->generate_pod_validation_report($schemas);
-    print $report;
+    print $extractor->generate_pod_validation_report($schemas), "\n";
 
 =head3 Arguments
 
@@ -13497,15 +13155,16 @@ across a set of extracted schemas.
 
 =item * C<$schemas>
 
-A hashref of method name to schema hashref as returned by
-C<extract_all>. Required.
+The hash reference that L</extract_all> returned.
 
 =back
 
 =head3 Returns
 
-A string containing the full validation report, or a single line
-confirming all methods passed if no disagreements were found.
+A string with several lines, or this single line if there is nothing to
+report:
+
+    POD/Code Validation: All methods passed consistency checks.
 
 =head3 Side effects
 
@@ -13513,23 +13172,46 @@ None.
 
 =head3 Notes
 
-Only methods whose schemas contain a C<_pod_validation_errors> key
-(populated when C<strict_pod> is 1 or 2) appear in the report. If
-C<strict_pod> was 0 when C<extract_all> was called, this method will
-always return the all-passed message.
+The comparison is made by L</extract_all>, and only if C<strict_pod> was C<warn>
+(or 1).  If it was off, the report always says that all methods passed.  If it
+was C<fatal>, C<extract_all> has already stopped the program.
 
-=head3 API specification
+=head3 EXAMPLE
+
+    my $extractor = App::Test::Generator::SchemaExtractor->new(
+        input_file => 'lib/My/Module.pm',
+        strict_pod => 'warn',
+    );
+    my $schemas = $extractor->extract_all(no_write => 1);
+    print $extractor->generate_pod_validation_report($schemas), "\n";
+
+This can print:
+
+    POD/Code Validation Report:
+    ========================================
+
+    Method: f
+      Severity: warning
+      Errors:
+        - Type mismatch for '$n': POD says 'hashref', code suggests 'number' (incompatible)
+
+=head3 MESSAGES
+
+None.
+
+=head3 API SPECIFICATION
 
 =head4 input
 
     {
-        self    => { type => OBJECT,  isa => 'App::Test::Generator::SchemaExtractor' },
-        schemas => { type => HASHREF },
+        schemas => { type => 'hashref', position => 0 },
     }
 
 =head4 output
 
-    { type => SCALAR }
+    { type => 'string' }
+
+The mathematical description is in L</FORMAL SPECIFICATION>.
 
 =cut
 
@@ -13556,12 +13238,11 @@ sub generate_pod_validation_report {
 	}
 }
 
-=head2 _log
-
-Log a message if verbose mode is on.
-
-=cut
-
+# --------------------------------------------------
+# _log
+#
+# Purpose:    Print a message if verbose mode is on.
+# --------------------------------------------------
 sub _log {
 	my($self, $msg) = @_;
 
@@ -13570,45 +13251,348 @@ sub _log {
 
 =head1 NOTES
 
-C<SchemaExtractor> uses heuristic analysis of Perl source and POD to infer
-parameter types and constraints. Inference accuracy improves with
-well-documented modules; C<=head3 Input> / C<=head4 Input> formal specs are
-parsed at highest priority and override all heuristics.
+When an Input section has only one argument, and the routine reads its
+arguments by position (C<$_[0]>, C<shift> or C<my ($x) = @_>), the argument
+gets position 0.  Its name in the POD can then be different from the name in
+the code.  With two or more arguments, or when the routine only passes C<@_>
+on to another one, the arguments are named, unless you give C<position>.
 
-A lone name in a C<=head4 input> block is treated as the first positional
-argument when the body reads a positional argument (C<< $_[0] >>, a list
-assignment from C<@_>, or a C<shift>) and does not read an argument hash
-(C<my %args = @_>, a hashref dereference, or C<< $_[0]{...} >>); the
-documented name is then a label for that argument, as C<name> is for
-C<$_[0]> in L<Lingua::EN::NameCase/nc>.  Two or more names, and a body that
-only forwards C<@_>, remain named arguments.
+=head1 COMMON PITFALLS
 
-The output is always a best-effort schema suitable as a starting template;
-review and augment the generated YAML before using it as a definitive
-specification. Pass it to L<App::Test::Generator> to generate fuzz harnesses.
+=over 4
+
+=item A schema is a good guess, not a fact
+
+Read it before you rely on it, most of all when C<_low_confidence> is set.  The
+C<process_event> example above shows two mistakes that are easy to miss.
+
+=item A wrong option name is ignored
+
+C<< new(input_file => $f, strict => 1) >> gives no error and no strict
+checking.  The option is called C<strict_pod>.
+
+=item C<output_dir> is checked late
+
+C<new> does not complain when it is missing.  C<extract_all> does, after it has
+read the whole file.
+
+=item Old schema files stay
+
+Files are replaced, never deleted.  If you rename or remove a routine, its old
+F<.yml> file stays in C<output_dir>.
+
+=item Two modules must not share an C<output_dir>
+
+The files are named after the routine only.  If both modules have a C<new>,
+the second F<new.yml> replaces the first.  Use one directory for each module.
+
+=item POD needs a heading with the name of its routine
+
+With a heading such as C<=head2 greet>, the POD may be anywhere in the file.
+POD without such a heading is used only when it is directly above the routine.
+If no POD names the routine, the POD directly above it is used, even if its
+heading is about something else.
+
+=item How C<undef> is handled
+
+=over 4
+
+=item * C<< new(input_file => undef) >> croaks with C<Input file '' does not
+exist>, and Perl also prints two C<uninitialized> warnings.
+
+=item * C<undef> for any other argument of C<new> gives its default.
+
+=item * C<< strict_pod => undef >> means off, but C<< strict_pod => '' >> is an
+error.
+
+=item * C<< generate_pod_validation_report(undef) >> says that all methods
+passed.  Check that C<extract_all> worked before you trust the report.
+
+=item * A key with no information is often missing, or C<undef>.  A routine with
+no arguments may have no C<input>.  Write
+C<< my $input = $schema->{input} || {}; >>.
+
+=back
+
+=item Nested data: which part wins
+
+The places in L</Where the information comes from> are joined one property at
+a time, not one argument at a time.  An Input section that gives only C<type>
+still gets C<min> or a default from the code.
+
+A nested C<schema> is different: it is used as a whole.  Its keys describe what
+is inside the argument, and they never become arguments themselves.
+
+=item The list format of an Input section needs names from elsewhere
+
+An Input section may also be a list, C<[ { type =E<gt> 'integer' }, ... ]>.  A
+list has no names, so it is used only if the POD also lists the arguments by
+name and in order:
+
+    =head3 Arguments
+
+      $n - integer
+      $s - string
+
+    =head4 Input
+
+        [
+            { type => 'integer' },
+            { type => 'string', optional => 1 },
+        ]
+
+Without the C<Arguments> part, the list is silently ignored.  The format with
+names is safer.
+
+=item More than one package in a file
+
+Only the first C<package> is read, and each of its schemas gets a C<skip>
+reason, so nothing in that file is fuzzed.  Put each package in its own file.
+
+=item A file with errors may still give a result
+
+The code is read, not compiled.  A file with a missing bracket can give
+schemas and no error.  Check your file with C<perl -c> first.
+
+=back
+
+=head1 ENCODING
+
+The file is read as bytes.  Nothing is decoded, and C<use utf8> and
+C<=encoding> in your file have no effect.
+
+=over 4
+
+=item * Names of routines and variables
+
+Must be ASCII.  A file with a routine called C<naE<0x00EF>ve> cannot be read:
+C<extract_all> croaks with C<Failed to parse>.
+
+=item * POD, comments and strings in your file
+
+Any text is safe, including UTF-8, other non-ASCII text and emojis.
+
+=item * Values in the schemas in memory
+
+Text copied from your file, such as a C<memberof> list, is a string of
+B<bytes>.  If your file is UTF-8, call C<Encode::decode('UTF-8', $value)>
+before you measure it or show it.
+
+=item * The YAML files
+
+Non-ASCII text looks wrong if you open the file in an editor: an accented letter
+appears as two strange characters.  The value is not damaged.  When the
+file is loaded with L<YAML::XS>, you get the original bytes back.  If you edit
+such a value by hand, remember that it must be bytes.
+
+=item * The C<input_file> and C<output_dir> arguments
+
+They are passed to the operating system unchanged.  For a path that is not
+ASCII, give the bytes that your file system uses, which is normally UTF-8.
+
+=item * Line endings
+
+Unix (C<\n>) and Windows (C<\r\n>) line endings both work.
+
+=back
+
+=head1 LIMITATIONS
+
+=over 4
+
+=item * Code that is created while the program runs cannot be seen.  This
+includes string C<eval>, C<AUTOLOAD> and routines that are added to the symbol
+table.
+
+=item * Checks that depend on several arguments, or on a file or a database, are
+often too complex to describe in a schema.
+
+=item * A rule between arguments can be reported twice, or as the wrong kind.
+See L</Example>.
+
+=item * A Perl 5.38 C<class> block is not read in a file that has more than one
+C<package>.
+
+=back
 
 =head1 TODO
 
 Extend C<=head4 Input> parsing to cover the C<enum>/C<memberof> constraint
-synonym (union types, e.g. C<scalar | scalarref>, are already handled by
-C<_map_formal_input_type>).
+synonym.
 
 =head1 SEE ALSO
 
 =over 4
 
-=item * L<App::Test::Generator> - Generate fuzz and corpus-driven test harnesses
+=item * L<App::Test::Generator> - makes the test programs from the schemas
 
-Output from this module serves as input to that module.
-So with well-documented code, you can automatically create your tests.
+=item * L<App::Test::Generator::Template> - the template for those test programs
 
-=item * L<App::Test::Generator::Template> - Template of the file of tests created by C<App::Test::Generator>
+=item * F<bin/extract-schemas> - the same job from the shell
+
+=item * L<Params::Validate::Strict> and L<Return::Set> - the formats used in Input
+and Output sections
+
+=item * L<PPI> - reads the Perl code
 
 =back
 
 =head1 AUTHOR
 
 Nigel Horne, C<< <njh at nigelhorne.com> >>
+
+=head1 FORMAL SPECIFICATION
+
+This section describes each method in Z notation.  It is for readers who
+want an exact, mathematical statement.  You do not need it to use the module.
+
+How to read it: a name ending in C<?> is an input, a name ending in C<!> is
+an output, and a name ending in C<'> is the value after the call.
+E<0x0394> before the state name means "this call may change the object".
+E<0x039E> means "this call does not change the object".
+
+    [PATH, NAME, SCHEMA, MESSAGE]
+
+    STRICT == { 0, 1, 2 }
+
+    ┌─ SchemaExtractor ─────────────────────────────────
+    │ input_file : PATH
+    │ output_dir : PATH ∪ { undef }
+    │ strict_pod : STRICT
+    │ confidence_threshold : ℝ
+    │ max_parameters : ℕ
+    │ verbose, include_private, allow_signature_exec : BOOLEAN
+    │ document : PPI_DOCUMENT ∪ { undef }
+    ├───────────────────────────────────────────────────
+    │ input_file ≠ undef
+    └───────────────────────────────────────────────────
+
+=head2 new
+
+    ┌─ New ─────────────────────────────────────────────
+    │ SchemaExtractor′
+    │ input_file?, output_dir?, strict_pod? : VALUE
+    │ result! : SchemaExtractor
+    ├───────────────────────────────────────────────────
+    │ pre   input_file? names an existing plain file
+    │       strict_pod? ∈ dom level ∪ { undef }
+    │ post  input_file′ = input_file?
+    │       output_dir′ = output_dir?
+    │       strict_pod′ = if strict_pod? = undef
+    │                     then 0 else level(strict_pod?)
+    │       each other option is its argument, or its
+    │       default when the argument is undef
+    │       document′ = undef
+    │       result! = θ SchemaExtractor′
+    └───────────────────────────────────────────────────
+
+    level maps 0, off, none to 0;  1, warn, warning to 1;
+               2, fatal, die, error to 2  (any case)
+
+    strict_pod? ∉ dom level ∪ { undef }
+        ⇒ croak 'Invalid value for --strict-pod: ...'
+    input_file? is not an existing file
+        ⇒ croak 'Input file ... does not exist'
+
+=head2 extract_all
+
+    ┌─ ExtractAll ──────────────────────────────────────
+    │ Δ SchemaExtractor
+    │ no_write? : BOOLEAN
+    │ result! : NAME ⇸ SCHEMA
+    │ disagree : ℙ NAME
+    ├───────────────────────────────────────────────────
+    │ pre   PPI can parse input_file
+    │       strict_pod = 2 ⇒ disagree = ∅
+    │       ¬ no_write? ∧ dom result! ≠ ∅ ⇒ output_dir ≠ undef
+    │ post  document′ = the parsed input_file
+    │       dom result! = { n : routines of the first package |
+    │             include_private ∨ n does not start with '_'
+    │             ∨ n starts with '_new', '_init' or '_build' }
+    │       ∀ n : dom result! •
+    │           result!(n)._pod_validation_errors is set
+    │               ⇔ strict_pod = 1 ∧ n ∈ disagree
+    │       ¬ no_write? ⇒ ∀ n : dom result! •
+    │           the file output_dir/n.yml holds result!(n)
+    │       no_write? ⇒ no file is created or changed
+    │       input_file′ = input_file ∧ output_dir′ = output_dir
+    │       strict_pod′ = strict_pod
+    └───────────────────────────────────────────────────
+
+    disagree is the set of routines that have POD which does not
+    agree with their code
+
+    input_file cannot be parsed        ⇒ croak 'Failed to parse ...'
+    strict_pod = 2 ∧ disagree ≠ ∅      ⇒ croak '[POD STRICT] ...'
+    ¬ no_write? ∧ output_dir = undef
+        ∧ dom result! ≠ ∅              ⇒ croak 'output_dir must be ...'
+
+=head2 generate_pod_validation_report
+
+    ┌─ GeneratePodValidationReport ─────────────────────
+    │ Ξ SchemaExtractor
+    │ schemas? : NAME ⇸ SCHEMA
+    │ result! : STRING
+    │ bad : ℙ NAME
+    ├───────────────────────────────────────────────────
+    │ post  bad = { n : dom schemas? |
+    │               schemas?(n)._pod_validation_errors is set }
+    │       bad = ∅ ⇒ result! = 'POD/Code Validation: All
+    │                 methods passed consistency checks.'
+    │       bad ≠ ∅ ⇒ result! lists every n ∈ bad, in name
+    │                 order, with its errors
+    └───────────────────────────────────────────────────
+
+=head1 STATE DIAGRAM
+
+The object has two states.  The state says whether the file has been read.
+
+      new() with a missing file or a wrong strict_pod
+    +--------------------------------------------------+
+    |  action: croak, no object                        |
+    v                                                  |
+  +-------------+                                      |
+  |  NO OBJECT  |--------------------------------------+
+  +-------------+
+        |
+        | new(input_file => existing file)
+        | action: store the options (the file is not read)
+        v
+  +---------------------+  extract_all()  [file cannot be parsed]
+  |                     |-----------------------------------------+
+  |       READY         |  action: croak, nothing is written      |
+  |  (file not read)    |<----------------------------------------+
+  |                     |
+  |                     |  generate_pod_validation_report(s)
+  |                     |-----------------------------------------+
+  |                     |  action: return a report about s        |
+  |                     |<----------------------------------------+
+  +---------------------+
+        |
+        | extract_all()  [file can be parsed]
+        | action: read the file, return the schemas,
+        |         write the .yml files unless no_write
+        v
+  +---------------------+  extract_all()
+  |                     |-----------------------------------------+
+  |     EXTRACTED       |  action: read the file again, return    |
+  |  (file was read)    |  new schemas, write the files again     |
+  |                     |<----------------------------------------+
+  |                     |
+  |                     |  generate_pod_validation_report(s)
+  |                     |-----------------------------------------+
+  |                     |  action: return a report about s        |
+  |                     |<----------------------------------------+
+  +---------------------+
+
+C<extract_all> can also croak after it has read the file: when C<strict_pod> is
+C<fatal> and there is a disagreement, or when C<output_dir> is missing.  The
+object is then in the state EXTRACTED, but you get no schemas and no file is
+written.
+If the file can no longer be parsed on a later call, that call croaks too.
+
+Use one object for one version of a file.  If the file changes, make a new
+object, because some facts about the first version are kept.
 
 =head1 LICENCE AND COPYRIGHT
 
