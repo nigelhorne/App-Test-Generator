@@ -36,7 +36,10 @@ sub git_in_capture {
 	return $out // '';
 }
 
-{
+# Some smokers have no git, and run3 dies when it cannot start a command
+my $have_git = eval { run3(['git', '--version'], \undef, \undef, \undef); $? == 0 };
+
+if($have_git) {
 	# Set up a minimal git repo with one committed lib/*.pm file, so
 	# --changed_only --base_sha has something real to diff against.
 	git_in($tmpdir, 'init', '-q')                          and die 'git init failed';
@@ -90,7 +93,9 @@ sub run_cmd {
 # A well-formed --base_sha (a real commit SHA) still works.
 # --------------------------------------------------------------------
 
-{
+SKIP: {
+	skip 'git is not available', 1 unless $have_git;
+
 	my $head_out = git_in_capture($tmpdir, qw(rev-parse HEAD));
 	chomp $head_out;
 
@@ -386,7 +391,9 @@ PM
 # mutate gets this run's count, replacing (or, when everything compiled,
 # dropping) the old one.  Bar and Baz change in the base commit; Old does not.
 
-{
+SKIP: {
+	skip 'git is not available', 4 unless $have_git;
+
 	my $rdir = tempdir(CLEANUP => 1);
 	my $rlib = File::Spec->catdir($rdir, 'lib');
 	my $rt   = File::Spec->catdir($rdir, 't');
