@@ -95,6 +95,13 @@ Readonly my @Q_SINGLE_DELIMITERS => (
 Readonly my $INDEX_NOT_FOUND => -1;
 
 # --------------------------------------------------
+# A value that means the same written bare in Perl source.  Not
+# looks_like_number(): that accepts Inf, NaN and padded numbers, and 007
+# would be read as octal.
+# --------------------------------------------------
+Readonly my $NUMERIC_LITERAL_RE => qr/\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?\z/;
+
+# --------------------------------------------------
 # Readonly constants for schema validation
 # --------------------------------------------------
 Readonly my $CONFIG_PROPERTIES_KEY => 'properties';
@@ -2605,8 +2612,8 @@ sub _is_perl_builtin {
 		close closedir connect cos crypt
 		dbmclose dbmopen defined delete die do dump
 		each endgrent endhostent endnetent endprotoent endpwent endservent
-		eof eval exec exists exit exp
-		fcntl fileno flock fork format formline
+		eof eval evalbytes exec exists exit exp
+		fc fcntl fileno flock fork format formline
 		getc getgrent getgrgid getgrnam gethostbyaddr gethostbyname
 		gethostent getlogin getnetbyaddr getnetbyname getnetent
 		getpeername getpgrp getppid getpriority getprotobyname
@@ -2617,7 +2624,7 @@ sub _is_perl_builtin {
 		index int ioctl
 		join
 		keys kill
-		last lc lcfirst length link listen local localtime log lstat
+		last lc lcfirst length link listen local localtime lock log lstat
 		map mkdir msgctl msgget msgrcv msgsnd my
 		next no
 		oct open opendir ord our
@@ -3958,12 +3965,7 @@ sub _perl_quote {
 
 		# Render Regexp objects as qr{} with modifiers
 		if(ref($v) eq 'Regexp') {
-			my ($pat, $mods) = regexp_pattern($v);
-			my $re = "qr{$pat}";
-
-			# Append modifiers (e.g. 'i', 'x') if present
-			$re .= $mods if $mods;
-			return $re;
+			return _regexp_literal($v);
 		}
 
 		# Hashrefs and other reference types fall through
@@ -3973,7 +3975,66 @@ sub _perl_quote {
 
 	# Numeric values are emitted unquoted so the generated
 	# test performs numeric rather than string comparison
-	return looks_like_number($v) ? $v : "'" . perl_sq($v) . "'";
+	return $v if $v =~ $NUMERIC_LITERAL_RE;
+	return _string_literal($v);
+}
+
+# --------------------------------------------------
+# _string_literal
+#
+# Purpose:    Write a string as a Perl literal that evaluates back to
+#             exactly the same string.
+#
+# Entry:      $s - defined, non-reference string.
+#
+# Exit:       Returns a single-quoted literal, or a double-quoted one when
+#             the string holds control characters: perl_sq() writes those
+#             as \n, \0 and so on, which only double quotes interpret.
+#
+# Side effects: None.
+# --------------------------------------------------
+sub _string_literal {
+	my $s = $_[0];
+
+	return "'" . perl_sq($s) . "'" unless $s =~ /[\x00-\x1f\x7f]/;
+
+	$s =~ s/([\\"\$\@])/\\$1/g;
+	$s =~ s/([\x00-\x1f\x7f])/sprintf('\\x{%02x}', ord($1))/ge;
+
+	return "\"$s\"";
+}
+
+# --------------------------------------------------
+# _regexp_literal
+#
+# Purpose:    Write a compiled regexp as Perl source that compiles to the
+#             same pattern.
+#
+# Entry:      $re - a Regexp object.
+#
+# Exit:       Returns qr{...} with its modifiers.  A pattern that qr{} would
+#             misread (unbalanced braces, or a $ or @ that would be
+#             interpolated) is returned as an expression that compiles it
+#             from a string literal instead.
+#
+# Side effects: None.
+# --------------------------------------------------
+sub _regexp_literal {
+	my $re = $_[0];
+
+	my ($pat, $mods) = regexp_pattern($re);
+	$mods //= '';
+
+	(my $bare = $pat) =~ s/\\.//gs;
+	my ($depth, $safe) = (0, 1);
+	while($bare =~ /([{}])/g) {
+		$depth += ($1 eq '{') ? 1 : -1;
+		$safe = 0 if $depth < 0;
+	}
+	$safe = 0 if $depth || ($bare =~ /\@|\$(?![)|]|\z)/);
+
+	return "qr{$pat}$mods" if $safe;
+	return 'do { my $re = ' . _string_literal($pat) . "; qr/\$re/$mods }";
 }
 
 # --------------------------------------------------
@@ -4058,6 +4119,8 @@ sub _generate_transform_properties {
 		# Default output spec to empty hash so _STATUS lookups
 		# below are always safe regardless of schema content
 		my $output_spec = $transform->{output} // {};
+		# The YAML scalar 'undef' is how a schema spells "returns nothing"
+		$output_spec = { type => 'undef' } if ref($output_spec) ne 'HASH';
 
 		# Detect automatic properties from the transform spec
 		# (range constraints, type preservation, definedness)
@@ -4144,7 +4207,7 @@ sub _generate_transform_properties {
 			my @sorted = sort {
 				$input_spec->{$a}{position} <=>
 				$input_spec->{$b}{position}
-			} grep { defined $input_spec->{$_}{position} } keys %{$input_spec};
+			} grep { (ref($input_spec->{$_}) eq 'HASH') && defined $input_spec->{$_}{position} } keys %{$input_spec};
 			my @named = grep { !defined $input_spec->{$_}{position} } @var_names;
 			@args = (map { "\$$_" } @sorted, map { "'$_' => \$$_" } @named);
 		} else {
@@ -4758,8 +4821,7 @@ sub _schema_to_lectrotest_generator {
 				carp "Invalid matches pattern '$pattern' for field '$field_name': $@";
 				return "$field_name <- String(length => [$min_len, $max_len])";
 			}
-			my ($pat, $mods) = regexp_pattern($compiled);
-			my $safe_re = "qr{$pat}" . ($mods // '');
+			my $safe_re = _regexp_literal($compiled);
 
 			if(defined($spec->{'max'})) {
 				return "$field_name <- Gen { Data::Random::String::Matches->create_random_string({ regex => $safe_re, length => $spec->{'max'} }) }";
@@ -5060,6 +5122,7 @@ sub _detect_transform_properties {
 	# Default output spec to empty hash so all key lookups
 	# below are safe regardless of what the schema provides
 	$output_spec //= {};
+	$output_spec = { type => 'undef' } if ref($output_spec) ne 'HASH';
 
 	# --------------------------------------------------
 	# Property 1: Output range constraints (numeric)
@@ -5136,8 +5199,7 @@ sub _detect_transform_properties {
 			if($@ || !defined($compiled)) {
 				carp "Invalid matches pattern '$pattern' for transform '$transform_name': $@";
 			} else {
-				my ($pat, $mods) = regexp_pattern($compiled);
-				my $safe_re = "qr{$pat}" . ($mods // '');
+				my $safe_re = _regexp_literal($compiled);
 				push @properties, {
 					name => 'pattern_match',
 					code => "\$result =~ $safe_re",
@@ -5246,7 +5308,11 @@ sub _process_custom_properties {
 			my $builtin = $builtin_properties->{$prop_name};
 
 			# Build the argument list, respecting positional order
-			my @var_names = sort keys %{$input_spec};
+			# Only a hashref entry describes a field, as in
+			# _generate_transform_properties, and its name becomes a
+			# Perl variable in the generated code
+			my @var_names = grep { ref($input_spec->{$_}) eq 'HASH' } sort keys %{$input_spec};
+			_assert_identifier($_, 'input field name') for @var_names;
 			my @args;
 			if(_has_positions($input_spec)) {
 				my @sorted = sort { $input_spec->{$a}{'position'} <=> $input_spec->{$b}{'position'} }

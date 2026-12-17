@@ -2196,8 +2196,16 @@ sub _pod_documents_file_write {
 	my ($section) = $pod =~ /^=head[1-4]\s+SIDE\s+EFFECTS\b(.*?)(?=^=head[1-4]\b|\z)/mis;
 	return 0 unless defined($section) && length($section);
 
-	return 1 if $section =~ /\b(?:creates?|writes?|rewrites?|overwrites?|updates?)\b[^.\n]*\bfiles?\b/i;
-	return 1 if $section =~ /\bfiles?\b[^.\n]*\b(?:is|are)\s+(?:created|written|rewritten|overwritten|updated)\b/i;
+	my $verb = qr/\b(?:creates?|writes?|rewrites?|overwrites?|updates?)\b[^.\n]*?\bfiles?\b/i;
+	my $passive = qr/\bfiles?\b[^.\n]*\b(?:is|are)\s+(?:created|written|rewritten|overwritten|updated)\b/i;
+	my $negation = qr/\b(?:no|not|never|nothing|without|cannot)\b|n't\b/i;
+
+	# "Does not write any files" and "Creates no files" document the
+	# opposite.  Only a negation in the same clause counts: "creates the
+	# file if it does not exist" still writes one.
+	while($section =~ /([^.,;:\n]*?)($verb|$passive)/g) {
+		return 1 unless "$1$2" =~ $negation;
+	}
 
 	return 0;
 }
@@ -3113,6 +3121,42 @@ sub _extract_validator_schema {
 }
 
 # --------------------------------------------------
+# _ppi_hash_pairs
+#
+# Purpose:    Split the contents of a PPI { ... } into its key => value
+#             entries.
+#
+# Entry:      $block - a PPI node holding the entries.
+#
+# Exit:       Returns a list of [ key, value element, ... ].  Anything that
+#             is not of the form key => value is left out.
+#
+# Side effects: None.
+# --------------------------------------------------
+sub _ppi_hash_pairs {
+	my $block = $_[0];
+
+	my @pairs;
+	for my $statement (grep { $_->isa('PPI::Statement') } $block->children) {
+		my @entry;
+		for my $element ($statement->schildren, undef) {
+			my $is_operator = defined($element) && $element->isa('PPI::Token::Operator');
+			if(defined($element) && !($is_operator && ($element->content eq ','))) {
+				push @entry, $element unless $element->content eq ';';
+				next;
+			}
+			my ($name, $arrow, @value) = @entry;
+			@entry = ();
+			next unless @value && $arrow->isa('PPI::Token::Operator') && ($arrow->content eq '=>');
+			(my $key = $name->content) =~ s/^['"]|['"]$//g;
+			push @pairs, [ $key, @value ];
+		}
+	}
+
+	return @pairs;
+}
+
+# --------------------------------------------------
 # _parse_schema_hash
 #
 # Purpose:    Parse a PPI block node representing
@@ -3138,59 +3182,47 @@ sub _parse_schema_hash {
 
 	my %result;
 
-	for my $child ($hash->children) {
-		# skip whitespace and operators
-		if ($child->isa('PPI::Statement') || $child->isa('PPI::Statement::Expression')) {
-			my ($key, $val);
+	for my $entry (_ppi_hash_pairs($hash)) {
+		my ($key, @value) = @{$entry};
+		next unless (@value == 1) && $value[0]->isa('PPI::Structure') && $value[0]->can('children');
 
-			my @tokens = grep {
-				!$_->isa('PPI::Token::Whitespace') &&
-				!$_->isa('PPI::Token::Operator')
-			} $child->children;
+		my %param;
+		for my $attribute (_ppi_hash_pairs($value[0])) {
+			my ($keyname, @tokens) = @{$attribute};
 
-			for (my $i = 0; $i < @tokens - 1; $i++) {
-				if(($tokens[$i]->isa('PPI::Token::Word') || $tokens[$i]->isa('PPI::Token::Quote')) &&
-				   $tokens[$i+1]->isa('PPI::Structure::Constructor')) {
-					$key = $tokens[$i]->content;
-					$key =~ s/^['"]|['"]$//g;
-					$val = $tokens[$i+1];
-					last;
+			my $value = join('', map { $_->content } @tokens);
+			$value =~ s/^['"]|['"]$//g;
+
+			# A variable is only known to the module itself
+			next if $tokens[0]->isa('PPI::Token::Symbol');
+
+			if ($keyname eq 'type') {
+				$param{type} = lc($value);
+			} elsif ($keyname eq 'optional') {
+				$param{optional} = $value ? 1 : 0;
+			} elsif ($keyname =~ /^(min|max)$/ && looks_like_number($value)) {
+				$param{$keyname} = 0 + $value;
+			} elsif ($keyname eq 'matches') {
+				my ($pattern, $modifiers) = ($value, '');
+				if($tokens[0]->isa('PPI::Token::QuoteLike::Regexp')) {
+					$pattern = $tokens[0]->get_match_string;
+					$modifiers = join('', grep { /^[imsxn]$/ } sort keys %{$tokens[0]->get_modifiers || {}});
+				} else {
+					$pattern =~ s{^/(.+)/$}{$1}s;
+				}
+				my $compiled = eval { no warnings; qr/(?$modifiers:$pattern)/ };
+				if(!defined($compiled)) {
+					$self->_log("  ignoring invalid matches pattern '$pattern'");
+				} else {
+					$param{matches} = length($modifiers) ? $compiled : qr/$pattern/;
 				}
 			}
-
-			next unless $key && $val;
-
-			my %param;
-			for my $inner ($val->children) {
-				next unless $inner->isa('PPI::Statement') || $inner->isa('PPI::Statement::Expression');
-
-				my ($k, undef, $v) = grep {
-					!$_->isa('PPI::Token::Whitespace') &&
-					!$_->isa('PPI::Token::Operator')
-				} $inner->children;
-
-				next unless $k && $v;
-
-				my $keyname = $k->content;
-				my $value = $v->can('content') ? $v->content : undef;
-				$value =~ s/^['"]|['"]$//g if defined $value;
-
-				if ($keyname eq 'type') {
-					$param{type} = lc($value);
-				} elsif ($keyname eq 'optional') {
-					$param{optional} = $value ? 1 : 0;
-				} elsif ($keyname =~ /^(min|max)$/ && looks_like_number($value)) {
-					$param{$keyname} = 0 + $value;
-				} elsif ($keyname eq 'matches') {
-					$param{matches} = qr/$value/;
-				}
-			}
-
-			$param{type} //= 'string';
-			$param{optional} //= 0;
-
-			$result{$key} = \%param;
 		}
+
+		$param{type} //= 'string';
+		$param{optional} //= 0;
+
+		$result{$key} = \%param;
 	}
 
 	return {
@@ -4889,7 +4921,7 @@ sub _pod_element_list
 		$type = $types{lc($type // '')} or return undef;
 		push @row, { type => $type };
 	}
-	return { type => 'arrayref', schema => \@row };
+	return @row ? { type => 'arrayref', schema => \@row } : undef;
 }
 
 # The shape of a documented nested argument, read from the comment lines
@@ -6088,6 +6120,8 @@ sub _detect_list_context {
 				last unless defined $extracted;	# Unbalanced brackets
 				next;
 			}
+			# A comma inside a string does not separate values
+			next if $rest =~ s/^(['"])(?:\\.|(?!\1).)*\1//s;
 			$comma_count++ if substr($rest, 0, 1) eq ',';
 			$rest = substr($rest, 1);
 		}
@@ -6425,6 +6459,8 @@ sub _infer_type_from_expression {
 				last unless defined $extracted;	# Unbalanced brackets
 				next;
 			}
+			# A comma inside a string does not separate values
+			next if $rest =~ s/^(['"])(?:\\.|(?!\1).)*\1//s;
 			$comma_count++ if substr($rest, 0, 1) eq ',';
 			$rest = substr($rest, 1);
 		}
@@ -6600,7 +6636,7 @@ sub _prose_memberof {
 	   || ($plain =~ /\A([\w:+-]+)\s+or\s+([\w:+-]+)(?:\.\s|\.?\z)/)) {
 		$list = "$1, $2" =~ s/[CBI]<([^<>]*)>/$1/gr;
 		return undef if $list =~ /\b(?:undef|scalar|string|integer|number|boolean|object|\w+ref)\b/i;
-	} elsif($plain =~ /\b(?:one\s+of|valid\s+values?\s*(?:are|is)?\s*:?|allowed\s+values?\s*(?:are|is)?\s*:?|accepted\s+values?\s*(?:are|is)?\s*:?|permitted\s+values?\s*(?:are|is)?\s*:?)\s*(.+)$/i) {
+	} elsif($plain =~ /\b(?:one\s+of\s*:?|valid\s+values?\s*(?:are|is)?\s*:?|allowed\s+values?\s*(?:are|is)?\s*:?|accepted\s+values?\s*(?:are|is)?\s*:?|permitted\s+values?\s*(?:are|is)?\s*:?)\s*(.+)$/i) {
 		$list = $1;
 	} elsif($plain =~ /\b(?:must\s+be\s+)?either\s+(.+)$/i) {
 		$list = $1;
@@ -6657,23 +6693,19 @@ sub _parse_constraints {
 		$param->{memberof} = $values;
 	}
 
-	# Range: "3-50" or "1-100 chars"
-	if ($constraint =~ /(\d+)\s*-\s*(\d+)/) {
+	my $number = qr/-?\d+(?:\.\d+)?/;
+
+	# Range: "3-50", "-90..90" or "0.5 to 1.5".  The bounds must be in
+	# order, so that a date is not read as a range.
+	if(($constraint =~ /(?<![\w.])($number)\s*(?:-|\.\.|\bto\b)\s*($number)/) && ($1 <= $2)) {
 		$param->{min} = $1;
 		$param->{max} = $2;
-	}
-	elsif ($constraint =~ /(\d+)\s*\.\.\s*(\d+)/) {
-		# Range: 0..19
-		$param->{min} = $1;
-		$param->{max} = $2;
-	}
-	# Minimum: "min 3" or "at least 5"
-	elsif ($constraint =~ /(?:min|minimum|at least)\s*(\d+)/i) {
-		$param->{min} = $1;
-	}
-	# Maximum: "max 50" or "up to 100"
-	elsif ($constraint =~ /(?:max|maximum|up to)\s*(\d+)/i) {
-		$param->{max} = $1;
+	} elsif($constraint =~ /\b(?:min|max|minimum|maximum|at least|up to)\s*$number/i) {
+		# "min 3", "at least 5", "max 50", "up to 100" or both ends
+		$param->{min} = $1 if $constraint =~ /\b(?:min|minimum|at least)\s*($number)/i;
+		$param->{max} = $1 if $constraint =~ /\b(?:max|maximum|up to)\s*($number)/i;
+	} elsif($constraint =~ /\bnon[- ]?positive/i) {
+		$param->{max} = 0;
 	}
 	# Positive
 	elsif ($constraint =~ /positive/i) {
@@ -6683,7 +6715,7 @@ sub _parse_constraints {
 	# Non-negative
 	elsif ($constraint =~ /non-negative/i) {
 		$param->{min} = 0;
-	} elsif($constraint =~ /^(\S+)\s+(.+)$/) {
+	} elsif($constraint =~ /^([<>]=?)\s*(.+)$/) {
 		my ($op, $val) = ($1, $2);
 		if(looks_like_number($val)) {
 			if ($op eq '<') {
@@ -6788,8 +6820,11 @@ sub _analyze_code {
 
 	if($code =~ /(?:croak|die)\(.*\)\s+if\s*\(\s*scalar\(\@_\)\s*<\s*(\d+)\s*\)/s) {
 		my $required_count = $1;
+		# @_ still holds the invocant when the whole list is assigned
+		$required_count-- if ($code =~ /\bmy\s*\(\s*\$(\w+)[^)]*\)\s*=\s*\@_/) && ($1 =~ $INVOCANT_RE);
 		my @param_names = sort { ($params{$a}{position} // 0) <=> ($params{$b}{position} // 0) } keys %params;
-		for my $i (0 .. $required_count-1) {
+		for my $i (0 .. $required_count - 1) {
+			last if $i > $#param_names;
 			$params{$param_names[$i]}{optional} = 0;
 			$self->_log("  CODE: $param_names[$i] marked required due to croak scalar check");
 		}
@@ -8446,7 +8481,7 @@ sub _extract_field_declarations {
 		}
 
 		# Check for default value - must come before type constraint check
-	if ($modifiers =~ /=\s*([^:;]+)(?::|;|$)/) {
+	if ($modifiers =~ /=\s*(.+?)\s*(?::(?:param|isa|reader)\b.*)?\z/s) {
 		my $default = $1;
 		$default =~ s/\s+$//;
 		$field_info{_default} = $self->_clean_default_value($default, 1);
@@ -8514,8 +8549,8 @@ sub _merge_field_declarations {
 		$p->{_source} = SOURCE_FIELD unless $p->{_source};
 		$p->{field_name} = $field_name if $field_name ne $param_name;
 
-		if ($field->{_default}) {
-			$p->{_default} = $field->{_default};
+		if($field->{optional} || defined($field->{_default})) {
+			$p->{_default} = $field->{_default} if defined($field->{_default});
 			$p->{optional} = 1;
 		}
 
@@ -9507,7 +9542,7 @@ sub _sanitize_parameter_names {
 
 	my $dropped = 0;
 	for my $name (keys %$params) {
-		my $invalid = ref($name)
+		my $invalid = ref($name) || !length($name)
 			|| $name =~ /\A(?:HASH|ARRAY|SCALAR|CODE|GLOB|REF|REGEXP|Regexp|LVALUE|VSTRING|FORMAT|IO)\(0x[0-9a-fA-F]+\)\z/
 			|| $name =~ /\s/;
 		next unless $invalid;
@@ -10224,7 +10259,7 @@ sub _deduplicate_relationships {
 		} elsif ($rel->{type} eq 'value_conditional') {
 			$sig = join(':', 'valcond', $rel->{if}, $rel->{equals}, $rel->{then_required});
 		} else {
-			$sig = join(':', $rel->{type}, %$rel);
+			$sig = join(':', map { "$_=" . ($rel->{$_} // '') } sort keys %$rel);
 		}
 
 		unless ($seen{$sig}++) {
@@ -10266,8 +10301,8 @@ sub _detect_mutually_exclusive {
 			next if $param1 eq $param2;
 
 			# Check various patterns
-			if ($code =~ /(?:die|croak|confess)[^;]*if\s+\$$param1\s+&&\s+\$$param2/ ||
-			    $code =~ /(?:die|croak|confess)[^;]*if\s+\$$param2\s+&&\s+\$$param1/) {
+			if ($code =~ /(?:die|croak|confess)[^;]*if\s+\$$param1\s+&&\s+\$$param2\b/ ||
+			    $code =~ /(?:die|croak|confess)[^;]*if\s+\$$param2\s+&&\s+\$$param1\b/) {
 
 				# Avoid duplicates (param1,param2 vs param2,param1)
 				my $found_reverse = 0;
@@ -10291,8 +10326,8 @@ sub _detect_mutually_exclusive {
 			}
 
 			# Pattern 2: die "Cannot specify both X and Y"
-			if ($code =~ /(?:die|croak|confess)\s+['"](Cannot|Can't)[^'"]*both[^'"]*$param1[^'"]*$param2/i ||
-			    $code =~ /(?:die|croak|confess)\s+['"](Cannot|Can't)[^'"]*both[^'"]*$param2[^'"]*$param1/i) {
+			if ($code =~ /(?:die|croak|confess)\s+['"](Cannot|Can't)[^'"]*both[^'"]*\b$param1\b[^'"]*\b$param2\b/i ||
+			    $code =~ /(?:die|croak|confess)\s+['"](Cannot|Can't)[^'"]*both[^'"]*\b$param2\b[^'"]*\b$param1\b/i) {
 
 				my $found_reverse = 0;
 				foreach my $rel (@relationships) {
@@ -10349,8 +10384,8 @@ sub _detect_required_groups {
 		foreach my $param2 (@$param_names) {
 			next if $param1 eq $param2;
 
-			if ($code =~ /(?:die|croak|confess)[^;]*unless\s+\$$param1\s+\|\|\s+\$$param2/ ||
-			    $code =~ /(?:die|croak|confess)[^;]*unless\s+\$$param2\s+\|\|\s+\$$param1/) {
+			if ($code =~ /(?:die|croak|confess)[^;]*unless\s+\$$param1\s+\|\|\s+\$$param2\b/ ||
+			    $code =~ /(?:die|croak|confess)[^;]*unless\s+\$$param2\s+\|\|\s+\$$param1\b/) {
 
 				# Avoid duplicates
 				my $found_reverse = 0;
@@ -10375,8 +10410,8 @@ sub _detect_required_groups {
 			}
 
 			# Pattern 2: die "Must specify either X or Y"
-			if ($code =~ /(?:die|croak|confess)\s+['"]Must\s+specify\s+either[^'"]*$param1[^'"]*or[^'"]*$param2/i ||
-			    $code =~ /(?:die|croak|confess)\s+['"]Must\s+specify\s+either[^'"]*$param2[^'"]*or[^'"]*$param1/i) {
+			if ($code =~ /(?:die|croak|confess)\s+['"]Must\s+specify\s+either[^'"]*\b$param1\b[^'"]*\bor\b[^'"]*\b$param2\b/i ||
+			    $code =~ /(?:die|croak|confess)\s+['"]Must\s+specify\s+either[^'"]*\b$param2\b[^'"]*\bor\b[^'"]*\b$param1\b/i) {
 
 				my $found_reverse = 0;
 				foreach my $rel (@relationships) {
@@ -10435,7 +10470,7 @@ sub _detect_conditional_requirements {
 			next if $param1 eq $param2;
 
 			# Pattern 1: die if $x && !$y  (if x then y required)
-			if ($code =~ /(?:die|croak|confess)[^;]*if\s+\$$param1\s+&&\s+!\$$param2/) {
+			if ($code =~ /(?:die|croak|confess)[^;]*if\s+\$$param1\s+&&\s+!\$$param2\b/) {
 				push @relationships, {
 					type => 'conditional_requirement',
 					if => $param1,
@@ -10459,7 +10494,7 @@ sub _detect_conditional_requirements {
 			}
 
 			# Pattern 3: Error message "X requires Y"
-			if ($code =~ /(?:die|croak|confess)\s+['"]\w*$param1[^'"]*requires[^'"]*$param2/i) {
+			if ($code =~ /(?:die|croak|confess)\s+['"](?:[^'"]*\s)?$param1\b[^'"]*requires[^'"]*\b$param2\b/i) {
 				push @relationships, {
 					type => 'conditional_requirement',
 					if => $param1,
@@ -10506,8 +10541,8 @@ sub _detect_dependencies {
 
 			# Pattern 1: Error message mentions "X requires Y" AND code checks $x && !$y
 			# Split into two checks to be more flexible
-			if (($code =~ /(?:die|croak|confess)\s+['"]\w*$param1[^'"]*requires[^'"]*$param2/i) &&
-			    ($code =~ /if\s+\$$param1\s+&&\s+!\$$param2/)) {
+			if (($code =~ /(?:die|croak|confess)\s+['"](?:[^'"]*\s)?$param1\b[^'"]*requires[^'"]*\b$param2\b/i) &&
+			    ($code =~ /if\s+\$$param1\s+&&\s+!\$$param2\b/)) {
 
 				push @relationships, {
 					type => 'dependency',
@@ -10584,7 +10619,7 @@ sub _detect_value_constraints {
 			}
 
 			# Pattern 3: die if $x eq 'value' && !$y
-			if ($code =~ /(?:die|croak|confess)[^;]*if\s+\$$param1\s+eq\s+['"]([^'"]+)['"]\s+&&\s+!\$$param2/) {
+			if ($code =~ /(?:die|croak|confess)[^;]*if\s+\$$param1\s+eq\s+['"]([^'"]+)['"]\s+&&\s+!\$$param2\b/) {
 				my $value = $1;
 				push @relationships, {
 					type => 'value_conditional',
@@ -11610,11 +11645,14 @@ sub _always_croaks
 	my ($body) = @_;
 
 	my $code = $body // '';
-	$code =~ s/#[^\n]*//g;
-	$code =~ s/\A\s*sub\s+\w+\s*\{//;
+	$code = _strip_comments($code);
+	$code =~ s/\A\s*sub\s+\w+[^{]*\{//;
 	$code =~ s/\}\s*\z//;
 
-	return ($code =~ /\A\s*(?:my\s+[^;]+;\s*)*croak\b[^;]*;\s*\z/s) ? 1 : 0;
+	return 0 unless($code =~ /\A\s*(?:my\s+[^;]+;\s*)*croak\b([^;]*);?\s*\z/s);
+
+	# "croak '...' unless $x" may let the call through
+	return (bless({}, __PACKAGE__)->_strip_literals($1) =~ /\b(?:if|unless)\b/) ? 0 : 1;
 }
 
 # True when the constructor refuses to build the package itself.  Two idioms
@@ -12422,15 +12460,14 @@ sub _get_parent_class {
 	return unless $doc;
 
 	# Look for use parent statements
-	my $parent_stmt = $doc->find_first(sub {
-		$_[1]->isa('PPI::Statement::Include') &&
-		$_[1]->type eq 'use' &&
-		$_[1]->module =~ /^(parent|base)$/ &&
-		$_[1]->arguments =~ /['"](\w+(?:::\w+)*)['"]/
-	});
-	if ($parent_stmt) {
-		my $parent = $1;
-		return $parent;
+	my $includes = $doc->find('PPI::Statement::Include') || [];
+	foreach my $include (@{$includes}) {
+		next unless ($include->type eq 'use') && ($include->module =~ /^(?:parent|base)$/);
+		my @arguments = grep { $_ ne '-norequire' } map {
+			$_->isa('PPI::Token::QuoteLike::Words') ? $_->literal
+				: $_->can('string') ? $_->string : ()
+		} map { $_->isa('PPI::Node') ? @{ $_->find('PPI::Token') || [] } : $_ } $include->arguments;
+		return $arguments[0] if @arguments;
 	}
 
 	# Look for @ISA assignment
@@ -12855,8 +12892,14 @@ sub _clean_default_value {
 	$value =~ s/^\s+|\s+$//g;
 
 	# Handle chained || or // operators - extract the rightmost value
+	# that is not inside a string, or the // of a URL
 	if ($value =~ /\|\||\/{2}/) {
-		my @parts = split(/\s*(?:\|\||\/{2})\s*/, $value);
+		my $operator = qr{\|\||(?<!:)//};
+		my @parts;
+		while($value =~ /\G((?>'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|(?!$operator).)*+)($operator|\z)/gs) {
+			push @parts, $1;
+			last unless length($2);
+		}
 		$value = $parts[-1];
 		$value =~ s/^\s+|\s+$//g;
 	}
@@ -12864,9 +12907,13 @@ sub _clean_default_value {
 	# Remove trailing semicolon if present
 	$value =~ s/;\s*$//;
 
+	# Text taken out of quotes is the value itself, so its brackets stay
+	my $quoted = 0;
+
 	# Handle q{}, qq{}, qw{} quotes
 	if ($value =~ /^qq?\{(.*?)\}$/s) {
 		$value = $1;
+		$quoted = 1;
 	} elsif ($value =~ /^qw\{(.*?)\}$/s) {
 		$value = $1;
 	} elsif ($value =~ /^q[qwx]?\s*([^a-zA-Z0-9\{\[])(.*?)\1$/s) {
@@ -12876,6 +12923,7 @@ sub _clean_default_value {
 	# Handle quoted strings
 	if ($value =~ /^(['"])(.*)\1$/s) {
 		$value = $2;
+		$quoted = 1;
 
 		if ($from_code) {
 			# In regex captures from source code, escape sequences are doubled
@@ -12897,7 +12945,7 @@ sub _clean_default_value {
 	}
 
 	# Sometimes trailing ) is left on
-	if($value !~ /^\(/) {
+	if(!$quoted && ($value !~ /^\(/)) {
 		$value =~ s/\)$//;
 	}
 
@@ -12941,6 +12989,8 @@ sub _clean_default_value {
 	if ($value eq '__PACKAGE__') {
 		return '__PACKAGE__';
 	}
+
+	return $value if $quoted;
 
 	# Remove surrounding parentheses
 	$value =~ s/^\((.+)\)$/$1/;
@@ -13129,14 +13179,9 @@ sub _types_are_compatible {
 		'hashref' => ['hash'],
 	);
 
-	# Check if code_type is compatible with pod_type
-	if (my $allowed = $compatible_types{$pod_type}) {
-		return grep { $_ eq $code_type } @$allowed;
-	}
-
-	# Check if pod_type is compatible with code_type
-	if (my $allowed = $compatible_types{$code_type}) {
-		return grep { $_ eq $pod_type } @$allowed;
+	foreach my $pair ([ $pod_type, $code_type ], [ $code_type, $pod_type ]) {
+		my ($type, $other) = @{$pair};
+		return 1 if grep { $_ eq $other } @{ $compatible_types{$type} || [] };
 	}
 
 	return 0;	# Not compatible

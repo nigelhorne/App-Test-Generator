@@ -356,7 +356,10 @@ sub _save_lcsaj {
 	# absolute path — and, on Windows, a second drive letter — inside
 	# the constructed directory name, which File::Path::make_path
 	# rejects outright ("Invalid argument"). Fall back to the basename.
-	$rel = basename($rel) if File::Spec->file_name_is_absolute($rel);
+	# The same goes for a '..' segment, which would put the output
+	# outside $dir.
+	$rel = basename($rel)
+		if File::Spec->file_name_is_absolute($rel) || grep { $_ eq '..' } split(m{[/\\]}, $rel);
 
 	my $base = basename($rel);
 

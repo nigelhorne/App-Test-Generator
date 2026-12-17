@@ -133,7 +133,8 @@ sub plan_all {
 		}
 
 		# Boolean output type requires a predicate test
-		if($schema->{output}->{type} && $schema->{output}->{type} eq $OUTPUT_BOOLEAN) {
+		my $output = $schema->{output};
+		if((ref($output) eq 'HASH') && (($output->{type} // '') eq $OUTPUT_BOOLEAN)) {
 			$plan{boolean_test} = 1;
 		}
 

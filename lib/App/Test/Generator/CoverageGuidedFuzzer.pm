@@ -1138,7 +1138,8 @@ sub _generate_for_schema {
 	my $type = ref($spec) ? ($spec->{type} // $TYPE_STRING) : $TYPE_STRING;
 
 	# Bias toward declared edge cases at EDGE_CASE_RATIO frequency
-	if(ref($spec) && $spec->{edge_case_array} && rand() < $EDGE_CASE_RATIO) {
+	if(ref($spec) && (ref($spec->{edge_case_array}) eq 'ARRAY')
+		&& @{ $spec->{edge_case_array} } && (rand() < $EDGE_CASE_RATIO)) {
 		my @ec = @{ $spec->{edge_case_array} };
 		return $ec[ int(rand(@ec)) ];
 	}
@@ -1176,8 +1177,9 @@ sub _rand_int {
 
 	# Bias toward boundary values to probe edge conditions
 	if(rand() < $INT_BOUNDARY_RATIO) {
-		my @interesting = ($min, $min + 1, 0, -1, 1, $max - 1, $max);
-		return $interesting[ int(rand(@interesting)) ];
+		my @interesting = grep { ($_ >= $min) && ($_ <= $max) }
+			($min, $min + 1, 0, -1, 1, $max - 1, $max);
+		return $interesting[ int(rand(@interesting)) ] if @interesting;
 	}
 
 	return $min + int(rand($max - $min + 1));
@@ -1201,7 +1203,8 @@ sub _rand_num {
 	# _validate_value() checks.
 	my $max = $spec->{sample_max} // $spec->{max} // 1e9;
 
-	return $min + rand($max - $min);
+	# rand(0) means rand(1), so a range of one value needs the multiplication
+	return $min + rand() * ($max - $min);
 }
 
 # --------------------------------------------------
@@ -1223,11 +1226,13 @@ sub _rand_string {
 
 	my $min_len = $spec->{min} // 0;
 	my $max_len = $spec->{max} // $DEFAULT_MAX_STR_LEN;
+	$max_len = $min_len if $max_len < $min_len;
 
 	# Bias toward boundary lengths at STR_BOUNDARY_RATIO frequency
 	my $len;
 	if(rand() < $STR_BOUNDARY_RATIO) {
-		my @boundary_lens = ($min_len, $min_len + 1, $max_len - 1, $max_len);
+		my @boundary_lens = grep { ($_ >= $min_len) && ($_ <= $max_len) }
+			($min_len, $min_len + 1, $max_len - 1, $max_len);
 		$len = $boundary_lens[ int(rand(@boundary_lens)) ];
 	} else {
 		$len = $min_len + int(rand($max_len - $min_len + 1));
@@ -1382,17 +1387,18 @@ sub _validate_value {
 	my $type = $spec->{type} // $TYPE_STRING;
 
 	if($type eq $TYPE_INTEGER) {
-		return 0 unless $value =~ /^-?\d+$/;
+		return 0 unless $value =~ /\A-?[0-9]+\z/;
 		return 0 if defined($spec->{min}) && $value < $spec->{min};
 		return 0 if defined($spec->{max}) && $value > $spec->{max};
 	}
 	elsif($type eq $TYPE_NUMBER) {
 		# Accept integers, decimals, and scientific notation
-		return 0 unless $value =~ /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+		return 0 unless $value =~ /\A-?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z/;
 		return 0 if defined($spec->{min}) && $value < $spec->{min};
 		return 0 if defined($spec->{max}) && $value > $spec->{max};
 	}
 	elsif($type eq $TYPE_STRING) {
+		return 0 if ref($value);
 		my $len = length($value);
 		return 0 if defined($spec->{min}) && $len < $spec->{min};
 		return 0 if defined($spec->{max}) && $len > $spec->{max};
@@ -1416,7 +1422,7 @@ sub _validate_value {
 		}
 	}
 	elsif($type eq $TYPE_BOOLEAN) {
-		return 0 unless $value =~ /^[01]$/;
+		return 0 unless $value =~ /\A[01]\z/;
 	}
 	elsif($type eq $TYPE_ARRAY || $type eq 'array') {
 		return 0 unless ref($value) eq 'ARRAY';
@@ -1461,9 +1467,9 @@ sub _mutate {
 	}
 	elsif(!$type) {
 		# Dispatch scalar mutation based on apparent type
-		if($input =~ /^-?\d+$/) {
+		if($input =~ /\A-?[0-9]+\z/) {
 			return $self->_mutate_int($input, $spec);
-		} elsif($input =~ /^-?[\d.]+$/) {
+		} elsif($input =~ /\A-?(?:[0-9]+\.[0-9]*|\.[0-9]+)\z/) {
 			return $self->_mutate_num($input, $spec);
 		} else {
 			return $self->_mutate_string($input);

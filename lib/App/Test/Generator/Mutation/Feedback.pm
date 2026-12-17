@@ -250,6 +250,7 @@ my $COMPARISON_RE = qr{
 	)
 	\s*(?<op>>=|<=|==|!=|>|<)\s*
 	(?<num>-?\d+(?:\.\d+)?)
+	(?![\w.])
 }x;
 
 sub new {
@@ -289,7 +290,7 @@ sub survivors {
 	my %seen;
 	my @survivors = grep {
 		(my $status = $_->{status} // 'Survived') eq 'Survived'
-			&& !$seen{ $_->{id} // '' }++
+			&& !$seen{ $_->{file} // '' }{ $_->{id} // '' }++
 	} @{ $self->{results}{survived} || [] };
 
 	return [ grep { $self->_matches_module($_) } @survivors ];
@@ -416,7 +417,7 @@ sub _numeric_comparison {
 		next unless $+{op} eq $original;
 
 		my $distance = (defined($column) && length($column))
-			? abs(($-[0] + index($&, $+{op}) + 1) - $column)
+			? abs(($-[2] + 1) - $column)
 			: 0;
 
 		next if defined($best_distance) && ($distance >= $best_distance);

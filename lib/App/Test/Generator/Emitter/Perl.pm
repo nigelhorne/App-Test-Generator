@@ -495,7 +495,7 @@ sub _emit_boolean_test {
 	my \$result = \$obj->$method();
 	ok(defined \$result,  '$method returns a defined value');
 	ok(!ref \$result,     '$method returns a scalar');
-	ok(\$result ? 1 : 0, '$method returns a boolean-like value');
+	ok(defined(\$result) && !ref(\$result), '$method returns a boolean-like value');
 }
 END_TEST
 }
@@ -561,10 +561,11 @@ sub _emit_boundary_test {
 	my $code = '';
 	for my $value (@values) {
 		my $literal = App::Test::Generator::perl_quote($value);
+		my $name = App::Test::Generator::perl_quote("$method survives boundary input $literal");
 		$code .= <<"END_TEST";
 {
 	eval { \$obj->$method($literal) };
-	pass('$method survives boundary input $literal');
+	pass($name);
 }
 END_TEST
 	}

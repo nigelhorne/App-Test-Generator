@@ -7,7 +7,7 @@ use Readonly;
 
 our $VERSION = '0.54';
 
-Readonly my $ANNOTATION_RE => qr/\#\s*(?:=>|returns?)\s*(.+?)\s*$/;
+Readonly my $ANNOTATION_RE => qr/\#\s*(?:=>|returns?\b)\s*(.+?)\s*$/;
 Readonly my $VERBATIM_RE   => qr/^[ \t]/;
 
 =encoding utf8
@@ -256,7 +256,7 @@ sub _extract_synopsis_blocks {
 	my $text = $_[0];
 
 	my @examples;
-	while($text =~ /=head[12]\s+SYNOPSIS\s*\n(.*?)(?=\n=head|\n=cut|\z)/sg) {
+	while($text =~ /^=head[12]\s+SYNOPSIS[^\S\n]*\n(.*?)(?=^=head|^=cut|\z)/smg) {
 		my $block = $1;
 		push @examples, _verbatim_paragraphs($block, 'SYNOPSIS');
 	}
@@ -321,7 +321,7 @@ sub _extract_annotated_lines {
 		(my $code = $line) =~ s/^[ \t]+//;
 
 		# Strip the annotation comment from the code
-		(my $code_only = $code) =~ s/\s*\#\s*(?:=>|returns?)\s*.+$//;
+		(my $code_only = $code) =~ s/\s*\#\s*(?:=>|returns?\b)\s*.+$//;
 		$code_only =~ s/\s+$//;
 
 		next unless length $code_only;

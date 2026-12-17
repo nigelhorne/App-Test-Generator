@@ -40,6 +40,38 @@ Revision history for App-Test-Generator
 	  inside a nested `=over` list is no longer read as an argument
 	- bin/deploy-workflows's embedded dashboard.yml matches the master copy
 	  again
+	- t/function.t tests the internal helpers of every module, including the
+	  ones copied from test.tt into each harness.  This found the bugs below
+	- Text from a schema that holds control characters, `Inf`, `NaN` or a
+	  leading zero is quoted in generated tests, a pattern with unbalanced
+	  braces or an `@` still compiles, and an invalid field name in a
+	  transform is refused
+	- Generated harnesses no longer try arrays, hashes and numbers outside a
+	  bound as valid values when `min` and `max` are close or negative, load
+	  an `isa` class whose name contains `::`, never make an incomplete email
+	  address, and give each stand-in object its own answers
+	- CoverageGuidedFuzzer keeps random strings and integers inside `min` and
+	  `max`, ignores an empty `edge_case_array`, and no longer treats "5\n"
+	  or a reference as a valid number or string
+	- A random number for `min` equal to `max` is that value, not up to one
+	  more (CoverageGuidedFuzzer and generated harnesses)
+	- BenchmarkGenerator calls a `builtin` with named input by its own name,
+	  and picks values from `memberof` and from ranges such as 0.2 to 0.8
+	- Mutation::Feedback keeps survivors of different files that share an id,
+	  and does not read `1_000`, `0x10` or `1e3` as 1, 0 or 1
+	- PodExampleExtractor does not take the next section's code for an empty
+	  SYNOPSIS, or `# returned ...` for a `# returns` annotation
+	- LCSAJ output cannot be written outside its directory by a `..` in the
+	  file name
+	- The emitted predicate test accepts a false result, and Planner and
+	  TestStrategy accept `output: undef`
+	- SchemaExtractor reads negative, decimal and "N to M" ranges, "One of:"
+	  lists, `min N, max M`, `use parent`/`use base` in all their forms,
+	  every entry of a validator hash and falsy field defaults.  Defaults and
+	  return values are no longer cut at a `//`, `||`, comma or bracket inside
+	  a string, relationships compare whole argument names, "does not write a
+	  file" is not read as writing one, and `croak ... unless $x` is not taken
+	  for a routine that always dies
 	- File-handle detection ignores string literals, so prose such as
 	  `croak "cannot read $file"` is not taken as a filehandle use.
 	  `File::Spec->catdir` and `make_path` make a parameter a directory.

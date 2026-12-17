@@ -527,7 +527,7 @@ sub _random_number_for_spec
 	if(defined($min) && defined($max)) {
 		return $integer
 			? $min + int(rand($max - $min + 1))
-			: $min + rand($max - $min);
+			: $min + rand() * ($max - $min);	# rand(0) means rand(1)
 	}
 	if(defined($max)) {
 		return $integer ? $max - int(abs(rand_int())) : $max - abs(rand_num());
@@ -651,7 +651,8 @@ sub _random_object_for_spec
 	my $class = $spec->{isa};
 	if(defined($class) && !ref($class)) {
 		# The class may already be loaded by the module under test.
-		eval { require $class; 1 } unless $class->can('new');
+		(my $file = "$class.pm") =~ s{::}{/}g;
+		eval { require $file; 1 } unless $class->can('new');
 		my $object = eval { $class->new };
 		return $object if(defined($object) && ref($object) && eval { $object->isa($class) });
 	}
@@ -675,10 +676,11 @@ sub _stub_key
 {
 	my ($value) = @_;
 
-	return 'undef' unless defined($value);
+	return 'u' unless defined($value);
 	return 'a[' . join(',', map { _stub_key($_) } @{$value}) . ']' if ref($value) eq 'ARRAY';
 	return 'h{' . join(',', map { $_ . '=' . _stub_key($value->{$_}) } sort keys %{$value}) . '}' if ref($value) eq 'HASH';
-	return "$value";
+	# The length keeps 'a,b' apart from the two values 'a' and 'b'
+	return 's' . length($value) . ":$value";
 }
 
 # Build a stand-in for an object a constructor calls methods on.  The schema
@@ -983,7 +985,7 @@ sub rand_hashref {
 
 sub rand_email
 {
-	my $len = shift || int(rand(10));
+	my $len = shift || int(rand(10)) + 1;
 	my $l;
 	my @name;
 	my @tlds = qw(com org net edu gov io co uk de fr);
@@ -992,7 +994,7 @@ sub rand_email
 		push @name, pack('c', (int(rand 26))+97);
 	}
 	push @name, '@';
-	$len = rand(10);
+	$len = int(rand(10)) + 1;
 	for($l = 0; $l < $len; $l++) {
 		push @name, pack('c', (int(rand 26))+97);
 	}
@@ -1613,7 +1615,7 @@ sub _generate_float_cases {
 		if(defined $spec->{min}) {
 			# Test 0 if it's in range
 			push @cases, { %{$mandatory_args}, ( $arg_name => 0 ) }
-				if(($spec->{'min'} >= 0) && ($max >= 0));
+				if(($spec->{'min'} <= 0) && ($max >= 0));
 		} else {
 			push @cases, { %{$mandatory_args}, ( $arg_name => _random_number_for_spec($spec, 0) ), _LINE => __LINE__ };
 			if($max == 0) {
@@ -1850,9 +1852,10 @@ sub _generate_arrayref_cases
 
 	if(defined $spec->{min}) {
 		my $len = $spec->{min};
-		push @cases,
-			{ %{$mandatory_args}, ( $arg_name => _random_array_for_spec($spec, $len + 1) ) },	# just inside
-			{ %{$mandatory_args}, ( $arg_name => _random_array_for_spec($spec, $len) ) };	# border
+		push @cases, { %{$mandatory_args}, ( $arg_name => _random_array_for_spec($spec, $len + 1) ) }	# just inside
+			if(!defined($spec->{max}) || (($len + 1) <= $spec->{max}));
+		push @cases, { %{$mandatory_args}, ( $arg_name => _random_array_for_spec($spec, $len) ) }	# border
+			if(!defined($spec->{max}) || ($len <= $spec->{max}));
 		if($len > 0) {
 			push @cases, $min_documented
 				? _documented_constraint_probe_case($mandatory_args, $arg_name, _random_array_for_spec($spec, $len - 1), 'documented minimum probe')
@@ -1864,9 +1867,9 @@ sub _generate_arrayref_cases
 
 	if(defined $spec->{max}) {
 		my $len = $spec->{max};
-		push @cases,
-			{ %{$mandatory_args}, ( $arg_name => _random_array_for_spec($spec, $len - 1) ) },	# just inside
-			{ %{$mandatory_args}, ( $arg_name => _random_array_for_spec($spec, $len) ) };	# border
+		push @cases, { %{$mandatory_args}, ( $arg_name => _random_array_for_spec($spec, $len - 1) ) }	# just inside
+			if(($len > 0) && (!defined($spec->{min}) || (($len - 1) >= $spec->{min})));
+		push @cases, { %{$mandatory_args}, ( $arg_name => _random_array_for_spec($spec, $len) ) };	# border
 		push @cases, $max_documented
 			? _documented_constraint_probe_case($mandatory_args, $arg_name, _random_array_for_spec($spec, $len + 1), 'documented maximum probe')
 			: { %{$mandatory_args}, ( $arg_name => _random_array_for_spec($spec, $len + 1), _STATUS => 'DIES' ) };
@@ -1894,9 +1897,10 @@ sub _generate_hashref_cases
 
 	if(defined $spec->{min}) {
 		my $len = $spec->{min};
-		push @cases,
-			{ %{$mandatory_args}, ( $arg_name => $hash_of->($len + 1) ) },
-			{ %{$mandatory_args}, ( $arg_name => $hash_of->($len) ) };
+		push @cases, { %{$mandatory_args}, ( $arg_name => $hash_of->($len + 1) ) }	# just inside
+			if(!defined($spec->{max}) || (($len + 1) <= $spec->{max}));
+		push @cases, { %{$mandatory_args}, ( $arg_name => $hash_of->($len) ) }	# border
+			if(!defined($spec->{max}) || ($len <= $spec->{max}));
 		if($len > 0) {
 			push @cases, $min_documented
 				? _documented_constraint_probe_case($mandatory_args, $arg_name, $hash_of->($len - 1), 'documented minimum probe')
@@ -1908,9 +1912,9 @@ sub _generate_hashref_cases
 
 	if(defined $spec->{max}) {
 		my $len = $spec->{max};
-		push @cases,
-			{ %{$mandatory_args}, ( $arg_name => $hash_of->($len - 1) ) },
-			{ %{$mandatory_args}, ( $arg_name => $hash_of->($len) ) };
+		push @cases, { %{$mandatory_args}, ( $arg_name => $hash_of->($len - 1) ) }	# just inside
+			if(($len > 0) && (!defined($spec->{min}) || (($len - 1) >= $spec->{min})));
+		push @cases, { %{$mandatory_args}, ( $arg_name => $hash_of->($len) ) };	# border
 		push @cases, $max_documented
 			? _documented_constraint_probe_case($mandatory_args, $arg_name, $hash_of->($len + 1), 'documented maximum probe')
 			: { %{$mandatory_args}, ( $arg_name => $hash_of->($len + 1), _STATUS => 'DIES' ) };
@@ -3471,7 +3475,7 @@ sub _fill_foundation
 			if (defined $spec->{min}) {
 				$foundation->{$field} = $spec->{min};
 			} elsif (defined $spec->{max}) {
-				$foundation->{$field} = rand_int() + $spec->{max};
+				$foundation->{$field} = _random_number_for_spec($spec, 1);
 			} else {
 				$foundation->{$field} = rand_int();
 			}
@@ -3481,7 +3485,7 @@ sub _fill_foundation
 			$foundation->{$field} = _random_array_for_spec($spec,
 				defined($spec->{'min'}) ? $spec->{'min'} : ($spec->{'max'} // 5));
 		} elsif ($type eq 'hashref') {
-			$foundation->{$field} = _random_hash_for_spec($spec, $spec->{min} // 5);
+			$foundation->{$field} = _random_hash_for_spec($spec, $spec->{min} // $spec->{max} // 5);
 		} else {
 			carp "unhandled transform type '$type' for foundation; skipping field '$field'";
 			next;
