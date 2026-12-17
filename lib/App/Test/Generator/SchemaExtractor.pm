@@ -61,6 +61,11 @@ Readonly my $UNSAFE_KEYWORD_RE => qr/\b(?:system|exec|open|fork|require|do|eval|
 Readonly my $UNSAFE_CHAR_RE    => qr/[`{};]/;
 
 # --------------------------------------------------
+# Names a routine gives its class or object, which are never arguments
+# --------------------------------------------------
+Readonly my $INVOCANT_RE => qr/^(?:self|class|pkg|proto|klass)$/i;
+
+# --------------------------------------------------
 # strict_pod levels — integer values stored internally
 # but referred to by name everywhere in code
 # --------------------------------------------------
@@ -1617,29 +1622,22 @@ sub extract_all {
 		# Database::BI::Password::hash_password does.
 		# A plain positional signature has no slurpy and keeps every
 		# position: only the arguments left over after a slurpy are named.
-		if($body =~ /\bmy\s*(?:\(([^)]*)\)|(%\w+))\s*=\s*\@_/s) {
-			my $declared = $1;
-			if(!defined($declared) || ($declared =~ /[\@%]\w+/)) {
-				my @prefix;
-				for my $decl (split(/\s*,\s*/, $declared // '')) {
-					last if($decl =~ /^\s*[\@%]/);
-					push @prefix, $1 if($decl =~ /^\s*\$(?!self\b|class\b)(\w+)/);
-				}
+		if(my $unpacked = _slurpy_arguments($body)) {
+			my @prefix = @{$unpacked->{positional}};
 
-				# Keep the leading scalars positional (by name where the merge
-				# found one, by position otherwise) and say that every remaining
-				# documented name is a named option after them.
-				my %keep = map { $prefix[$_] => $_ } 0 .. $#prefix;
-				for my $param (keys %{ $schema->{input} // {} }) {
-					my $spec = $schema->{input}{$param};
-					my $pos = exists($keep{$param}) ? delete($keep{$param}) : $spec->{position};
-					if(defined($pos) && ($pos < @prefix)) {
-						$spec->{position} = $pos;
-						delete $spec->{named};
-					} else {
-						delete $spec->{position};
-						$spec->{named} = 1 if @prefix;
-					}
+			# Keep the leading scalars positional (by name where the merge
+			# found one, by position otherwise) and say that every remaining
+			# documented name is a named option after them.
+			my %keep = map { $prefix[$_] => $_ } 0 .. $#prefix;
+			for my $param (keys %{ $schema->{input} // {} }) {
+				my $spec = $schema->{input}{$param};
+				my $pos = exists($keep{$param}) ? delete($keep{$param}) : $spec->{position};
+				if(defined($pos) && ($pos < @prefix)) {
+					$spec->{position} = $pos;
+					delete $spec->{named};
+				} else {
+					delete $spec->{position};
+					$spec->{named} = 1 if @prefix;
 				}
 			}
 		}
@@ -1854,9 +1852,11 @@ sub extract_all {
 				my $element = $spec->{schema}{$key};
 				next unless ref($element) eq 'HASH';
 				next if(ref($element->{memberof}) eq 'ARRAY' && @{$element->{memberof}});
-				next unless $body =~ /\$([A-Za-z_]\w*)\s*\{\s*\$\Q$key\E\s*\}/;
-				if(my $values = $self->_module_hash_keys($1)) {
+				# Only a check counts: $seen{$op}++ says nothing about $op.
+				for my $hash ($body =~ /(?:\bexists\s*\(?|\bunless\s*\(?|!)\s*\$([A-Za-z_]\w*)\s*\{\s*\$\Q$key\E\s*\}/g) {
+					my $values = $self->_module_hash_keys($hash) or next;
 					$element->{memberof} = $values;
+					last;
 				}
 			}
 		}
@@ -2674,12 +2674,14 @@ sub _analyze_method {
 		my $spec = $schema->{input}{$name};
 		next unless ref($spec) eq 'HASH';
 		my $q = quotemeta($name);
-		my $field = qr/\$\w+\s*(?:->)?\s*\{\s*['"]?$q['"]?\s*\}/;
-		$spec->{optional} = 0
-			if $code =~ /\b(?:croak|die|confess)\b[^;]*\bunless\b[^;]*\bdefined\s*\(\s*$field\s*\)/s;
-		$spec->{min} = 1
-			if (($spec->{type} // '') eq 'arrayref')
-			   && $code =~ /\b(?:croak|die|confess)\b[^;]*\bunless\b[^;]*?\@\{\s*$field\s*\}/s;
+		# $self->{name} is the object's state, not the argument called name
+		my $field = qr/\$(?!self\b)\w+\s*(?:->)?\s*\{\s*['"]?$q['"]?\s*\}/;
+		$spec->{optional} = 0 if _has_required_guard($code, qr/\bdefined\s*\(\s*$field\s*\)/);
+		if((($spec->{type} // '') eq 'arrayref') && _has_required_guard($code, qr/\@\{\s*$field\s*\}/)) {
+			$spec->{min} = 1 if(($spec->{min} // 0) < 1);
+			# Under strict the guard itself dies when the argument is absent
+			$spec->{optional} = 0 unless(defined($spec->{_default}));
+		}
 	}
 
 # ----------------------------------------
@@ -4384,7 +4386,7 @@ sub _analyze_pod {
 		my @sig_params = $sig =~ /\$(\w+)/g;
 
 		# Skip $self or $class
-		shift @sig_params if @sig_params && $sig_params[0] =~ /^(self|class|pkg|proto|klass)$/i;
+		shift @sig_params if @sig_params && $sig_params[0] =~ $INVOCANT_RE;
 
 		# Assign positions
 		foreach my $param (@sig_params) {
@@ -4589,12 +4591,12 @@ sub _analyze_pod {
 		# `=item C<$name> (arrayref of strings, required)` puts the type
 		# in parentheses, sometimes followed by `of ...`.
 		(my $type_desc = $desc) =~ s/\A\(([^)]+)\).*\z/$1/s;
-		$type_desc = $desc unless $desc =~ /\A\(/;
 
 		# Explicit typed form only:
 		#	$param - type (constraints)
-		if ($type_desc =~ /^\s*(scalar|string|integer|int|number|num|float|boolean|bool|array|arrayref|hash|hashref|any)\b/i) {
+		if ($type_desc =~ /^\s*(scalar|string|integer|int|number|num|float|boolean|bool|array|arrayref|hash|hashref|any)\b(?:\s+of\s+\w+)?(?:\s*\(([^)]+)\))?/i) {
 			my $type = lc($1);
+			my $constraint = $2;
 
 			# Normalize type names
 			$type = 'string' if $type eq 'scalar';
@@ -4609,7 +4611,7 @@ sub _analyze_pod {
 				$params{$name}{schema} = $shape;
 			}
 
-			if (my ($constraint) = $type_desc =~ /\(([^)]+)\)/) {
+			if ($constraint) {
 				$self->_parse_constraints($params{$name}, $constraint);
 			}
 
@@ -4676,7 +4678,7 @@ sub _analyze_pod {
 
 	# Default undocumented optionality: documented params are REQUIRED unless stated otherwise
 	for my $name (keys %params) {
-		next if $name =~ /^(self|class|pkg|proto|klass)$/i;
+		next if $name =~ $INVOCANT_RE;
 
 		# TODO: if optionality was never explicitly set, assume required.
 		# Currently disabled as it breaks some schemas — revisit in a future pass.
@@ -4720,7 +4722,7 @@ sub _analyze_pod {
 			# Named format: each 'name => {…}' entry maps directly by name.
 			while ($block =~ /\b(\w+)\s*=>\s*\{([^}]*)\}/g) {
 				my ($name, $spec) = ($1, $2);
-				next if $name =~ /^(self|class|pkg|proto|klass)$/i;
+				next if $name =~ $INVOCANT_RE;
 				$params{$name} //= { _source => SOURCE_INPUT_SPEC };
 				$params{$name}{_source} = SOURCE_INPUT_SPEC;
 				if (my $t = $self->_map_formal_input_type($spec)) {
@@ -4784,7 +4786,7 @@ sub _analyze_pod {
 		unless($block =~ /\A[\[\{]/) {
 			for my $entry (_top_level_hash_entries($block)) {
 				my ($bare_name, $bare_spec) = @{$entry};
-				next if $bare_name =~ /^(self|class|pkg|proto|klass)$/i;
+				next if $bare_name =~ $INVOCANT_RE;
 				my $own = _own_spec_text($bare_spec);
 				next unless $own =~ /\brequired\s*=>\s*(0|1)/i;
 				next if $own =~ /\boptional\s*=>\s*(?:0|1)/i;
@@ -5235,22 +5237,9 @@ sub _apply_pod_input_table {
 		# row, keeping any parenthesised shape as its specification.
 		} elsif($line =~ /^(\s{0,8})(.+?)\s*:\s*(required|optional)\b\s*$/i) {
 			my ($indent, $names, $opt) = ($1, $2, lc($3));
-			my @items;
-			my ($cur, $depth) = ('', 0);
-			for my $ch (split //, $names) {
-				$depth++ if $ch =~ /[\(\[\{]/;
-				$depth-- if $ch =~ /[\)\]\}]/;
-				if($ch eq ',' && $depth == 0) {
-					push @items, $cur;
-					$cur = '';
-					next;
-				}
-				$cur .= $ch;
-			}
-			push @items, $cur;
 			my @expanded;
 			my $ok = 1;
-			for my $item (@items) {
+			for my $item (_split_top_level($names)) {
 				$item =~ s/\A\s+|\s+\z//g;
 				next unless length $item;
 				unless($item =~ /^([A-Za-z_]\w*)(?:\s*(\(.*\)))?\s*$/) {
@@ -5354,9 +5343,8 @@ sub _apply_pod_input_table {
 
 		if($spec =~ /\boptional\b/i || $spec =~ /\bdefault\b/i) {
 			$p->{optional} = 1;
-		} elsif($spec =~ /\b(?:required|mandatory)\b/i) {
-			$p->{optional} = 0;
 		} else {
+			# Required, whether or not the row says so
 			$p->{optional} = 0;
 		}
 
@@ -6775,8 +6763,14 @@ sub _prose_memberof {
 	$plain =~ s/\s+\z//;
 
 	my $list;
-	if($plain =~ /\A([A-Za-z0-9_:.+-]+)\s+(?:or|and)\s+([A-Za-z0-9_:.+-]+)(?:[.,;:]|\s|$)/) {
-		$list = "$1, $2";
+	# "X or Y" is a list when the values are marked up (C<low> or C<high>) or
+	# are the whole sentence (json or yaml.).  "Username or email of the
+	# person" describes the value, and "string or arrayref" its type.
+	my $literal = qr/(?:[CBI]<[\w:.+-]+>|'[\w:.+-]+'|"[\w:.+-]+")/;
+	if(($text =~ /\A\s*($literal)\s+or\s+($literal)/)
+	   || ($plain =~ /\A([\w:+-]+)\s+or\s+([\w:+-]+)(?:\.\s|\.?\z)/)) {
+		$list = "$1, $2" =~ s/[CBI]<([^<>]*)>/$1/gr;
+		return undef if $list =~ /\b(?:undef|scalar|string|integer|number|boolean|object|\w+ref)\b/i;
 	} elsif($plain =~ /\b(?:one\s+of|valid\s+values?\s*(?:are|is)?\s*:?|allowed\s+values?\s*(?:are|is)?\s*:?|accepted\s+values?\s*(?:are|is)?\s*:?|permitted\s+values?\s*(?:are|is)?\s*:?)\s*(.+)$/i) {
 		$list = $1;
 	} elsif($plain =~ /\b(?:must\s+be\s+)?either\s+(.+)$/i) {
@@ -6941,7 +6935,7 @@ sub _analyze_code {
 		my $pos = scalar keys %params;
 		while($code =~ /get_params\s*\(\s*['"](\w+)['"]/g) {
 			my $name = $1;
-			next if $name =~ /^(self|class|pkg|proto|klass)$/i;
+			next if $name =~ $INVOCANT_RE;
 			$params{$name} //= { _source => SOURCE_CODE, position => $pos++ };
 			$self->_log("  CODE: Found Params::Get parameter '$name'");
 		}
@@ -7198,11 +7192,11 @@ sub _analyze_parameter_type {
 		my @vars = @arrays;
 		for my $arr (@arrays) {
 			my $arr_re = quotemeta($arr);
-			while($code =~ /\bforeach\s+my\s+\$(\w+)\s*\(\s*\@(?:\s*$arr_re\b|\s*\{\s*\$$arr_re\b)/g) {
+			while($code =~ /\bfor(?:each)?\s+my\s+\$(\w+)\s*\(\s*\@(?:\s*$arr_re\b|\s*\{\s*\$$arr_re\b)/g) {
 				push @vars, $1;
 			}
 		}
-		while($code =~ /\bforeach\s+my\s+\$(\w+)\s*\(\s*\@\{\s*(?:$named|\$$param\b)/g) {
+		while($code =~ /\bfor(?:each)?\s+my\s+\$(\w+)\s*\(\s*\@\{\s*(?:$named|\$$param\b)/g) {
 			push @vars, $1;
 		}
 		for my $var (@vars) {
@@ -7774,6 +7768,46 @@ sub _extract_error_constraints {
 }
 
 # --------------------------------------------------
+# _slurpy_arguments
+#
+# Purpose:    Read how a routine unpacks @_ when the arguments end in a hash
+#             or list: my ($self, $x, %args) = @_, my %args = @_, or
+#             my $args = { @_ }, with any scalars shifted off first.
+#
+# Entry:      $code - routine source with the comments removed.
+#
+# Exit:       A hashref of positional (arrayref of the leading scalar names,
+#             in call order, without the invocant) and hash (the name of the
+#             hash, undef for a list), or undef when there is no slurpy.
+#
+# Notes:      Only the first unpacking counts: a later one belongs to a
+#             closure in the body.
+# --------------------------------------------------
+sub _slurpy_arguments {
+	my ($code) = @_;
+
+	return undef unless $code =~ /\bmy\s*(?:\(([^)]*)\)\s*=\s*\@_|([\@%]\w+)\s*=\s*\@_|\$(\w+)\s*=\s*\{\s*\@_\s*\})/;
+	my ($declared, $hash) = ($1 // $2 // '', $3);
+	my $is_array_copy = defined($2) && ($2 =~ /\A\@/);	# my @args = @_
+	my $before = substr($code, 0, $-[0]);
+	return undef if $is_array_copy;
+	return undef unless(defined($hash) || ($declared =~ /[\@%]\w/));
+	# After a statement, "sub {" opens a closure, and this is its @_
+	return undef if $before =~ /;.*\bsub\s*\{/s;
+
+	# shift, shift @_ and shift(@_) take an argument; shift @list does not
+	my @positional = ($before =~ /\bmy\s*\(?\s*\$(\w+)\s*\)?\s*=\s*shift\b(?!\s*\(?\s*\@(?!_\b))/g);
+	my ($leading) = split(/[\@%]/, $declared);
+	push @positional, (($leading // '') =~ /\$(\w+)/g);
+
+	($hash) = ($declared =~ /%(\w+)/) unless(defined($hash));
+	return {
+		positional => [ grep { $_ !~ $INVOCANT_RE } @positional ],
+		hash => $hash,
+	};
+}
+
+# --------------------------------------------------
 # _extract_parameters_from_signature
 #
 # Purpose:    Extract parameter names and positions
@@ -7831,7 +7865,7 @@ sub _extract_parameters_from_signature {
 		my $pos = 0;
 		while($code =~ /my\s+\$(\w+)\s*=\s*\$_\[(\d+)\]/g) {
 			my $name = $1;
-			next if $name =~ /^(self|class|pkg|proto|klass)$/i;
+			next if $name =~ $INVOCANT_RE;
 			$params->{$name} //= { _source => SOURCE_CODE, optional => 1, position => $pos++ };
 			$self->_log("  CODE: Found direct-index parameter '\$$name' at \$_[$2]");
 		}
@@ -7840,48 +7874,29 @@ sub _extract_parameters_from_signature {
 
 	# Named arguments: my (%args) = @_, my ($self, %args) = @_, or
 	# my $args = { @_ };.  Keys are the hash elements read in the body.
-	my ($named_sig, $named_var);
-	if($code =~ /\bmy\s*\(\s*([^)]*?%\w+[^)]*)\)\s*=\s*\@_/s) {
-		$named_sig = $1;
-		($named_var) = $1 =~ /%\w+/g;
-		$named_var =~ s/\A%//;
-	} elsif($code =~ /\bmy\s+%(\w+)\s*=\s*\@_/s) {
-		$named_sig = '%' . $1;
-		$named_var = $1;
-	} elsif($code =~ /\bmy\s+\$(\w+)\s*=\s*\{\s*\@_\s*\}/s) {
-		$named_var = $1;
-	}
-	if(defined $named_var) {
-		if(defined $named_sig) {
-			my $pos = 0;
-			for my $decl (split /\s*,\s*/, $named_sig) {
-				last if $decl =~ /^\s*[\@%]/;
-				next unless $decl =~ /^\s*\$(\w+)/;
-				my $name = $1;
-				next if $name =~ /^(self|class|pkg|proto|klass)$/i;
-				$params->{$name} //= { _source => SOURCE_CODE, optional => 1 };
-				$params->{$name}{position} = $pos unless exists $params->{$name}{position};
-				$pos++;
+	my $unpacked = _slurpy_arguments($code);
+	if($unpacked && defined($unpacked->{hash})) {
+		my $pos = 0;
+		for my $name (@{$unpacked->{positional}}) {
+			$params->{$name} //= { _source => SOURCE_CODE, optional => 1 };
+			$params->{$name}{position} //= $pos;
+			$pos++;
+		}
+
+		my $hash = quotemeta($unpacked->{hash});
+		my @keys = ($code =~ /\$$hash\s*(?:->)?\s*\{\s*['"]?(\w+)['"]?\s*\}/g);
+		# Hash slices read several named arguments at once: @a{qw(id results)},
+		# @a{'id', 'results'}, and the same on a reference (@$a{...}, @{$a}{...})
+		while($code =~ /\@(?:$hash|\$$hash|\{\s*\$$hash\s*\})\s*\{([^{}]+)\}/g) {
+			my $list = $1;
+			if($list =~ /\A\s*qw\s*[^\w\s](.*)[^\w\s]\s*\z/s) {
+				push @keys, split(' ', $1);
+			} else {
+				push @keys, ($list =~ /['"](\w+)['"]/g), ($list =~ /\A\s*(\w+)\s*\z/);
 			}
 		}
-		while($code =~ /\$\Q$named_var\E\s*(?:->)?\s*\{\s*['"]?(\w+)['"]?\s*\}/g) {
-			my $key = $1;
-			next if $key =~ /^(self|class|pkg|proto|klass)$/i;
-			$params->{$key} //= { _source => SOURCE_CODE, optional => 1 };
-			$self->_log("  CODE: Found named argument '$key'");
-		}
-		# Hash slices read several named arguments at once:
-		# my ($id, $results) = @a{qw(id results)}.
-		while($code =~ /\@\Q$named_var\E\s*(?:->)?\s*\{\s*qw\s*[\(\[\{]([^\)\]\}]+)[\)\]\}]/g) {
-			for my $key (split /\s+/, $1) {
-				next if $key =~ /^(self|class|pkg|proto|klass)$/i;
-				$params->{$key} //= { _source => SOURCE_CODE, optional => 1 };
-				$self->_log("  CODE: Found named argument '$key'");
-			}
-		}
-		while($code =~ /\@\Q$named_var\E\s*(?:->)?\s*\{\s*(['"]?)(\w+)\1\s*\}/g) {
-			my $key = $2;
-			next if $key =~ /^(self|class|pkg|proto|klass)$/i;
+		for my $key (@keys) {
+			next if $key =~ $INVOCANT_RE;
 			$params->{$key} //= { _source => SOURCE_CODE, optional => 1 };
 			$self->_log("  CODE: Found named argument '$key'");
 		}
@@ -7896,7 +7911,7 @@ sub _extract_parameters_from_signature {
 		while ($sig =~ /\$(\w+)/g) {
 			my $name = $1;
 
-			next if $name =~ /^(self|class|pkg|proto|klass)$/i;
+			next if $name =~ $INVOCANT_RE;
 
 			$params->{$name} //= {
 				_source => SOURCE_CODE,
@@ -7914,7 +7929,7 @@ sub _extract_parameters_from_signature {
 		while ($code =~ /my\s+\$(\w+)\s*=\s*shift/g) {
 			push @shifts, $1;
 		}
-		shift @shifts if @shifts && $shifts[0] =~ /^(self|class|pkg|proto|klass)$/i;
+		shift @shifts if @shifts && $shifts[0] =~ $INVOCANT_RE;
 		my $pos = 0;
 		foreach my $param (@shifts) {
 			$params->{$param} ||= { _source => SOURCE_CODE, optional => 1, position => $pos++ };
@@ -7928,7 +7943,7 @@ sub _extract_parameters_from_signature {
 		my @param_names = $sig =~ /\$(\w+)/g;
 		my $pos = 0;
 		foreach my $param (@param_names) {
-			next if $param =~ /^(self|class|pkg|proto|klass)$/i;
+			next if $param =~ $INVOCANT_RE;
 			$params->{$param} ||= { _source => SOURCE_CODE, optional => 1, position => $pos++ };
 		}
 	}
@@ -8008,7 +8023,7 @@ sub _parse_modern_signature {
 			my $name = $param_info->{name};
 
 			# Skip self/class
-			if ($name =~ /^(self|class|pkg|proto|klass)$/i) {
+			if ($name =~ $INVOCANT_RE) {
 				next;
 			}
 
@@ -8583,8 +8598,9 @@ sub _extract_defaults_from_code {
 		$self->_log("  CODE: $param has default (from args): " . $self->_format_default($params->{$param}{_default}));
 	}
 
-	# Named argument defaults: $args{'timeout'} // 15
-	while ($code =~ /\$\w+\s*(?:->)?\s*\{\s*['"]?(\w+)['"]?\s*\}\s*(?:\/\/|\|\|)\s*([^;,\)\}\n]+)/g) {
+	# Named argument defaults: $args{'timeout'} // 15, but not
+	# $self->{timeout} // 15, which is a default for the object's state
+	while ($code =~ /\$(?!self\b)\w+\s*(?:->)?\s*\{\s*['"]?(\w+)['"]?\s*\}\s*(?:\/\/|\|\|)\s*([^;,\)\}\n]+)/g) {
 		my ($param, $value) = ($1, $2);
 		next unless exists $params->{$param};
 		next if exists $params->{$param}{_default};
@@ -8618,7 +8634,7 @@ sub _extract_defaults_from_code {
 		while ($code =~ /my\s*\(\s*([^)]+)\s*\)\s*=\s*\@_/g) {
 			my @vars = $1 =~ /\$(\w+)/g;
 			foreach my $var (@vars) {
-				if(($position == 0) && ($var =~ /^(self|class|pkg|proto|klass)$/i)) {
+				if(($position == 0) && ($var =~ $INVOCANT_RE)) {
 					# Invocant — skip it
 					delete $params->{$var};
 				} else {
@@ -8631,7 +8647,7 @@ sub _extract_defaults_from_code {
 		# Style 2: my $x = shift;
 		while ($code =~ /my\s+\$(\w+)\s*=\s*shift\b/g) {
 			my $var = $1;
-			if(($position == 0) && ($var =~ /^(self|class|pkg|proto|klass)$/i)) {
+			if(($position == 0) && ($var =~ $INVOCANT_RE)) {
 				# Invocant — skip it
 				delete $params->{$var};
 			} else {
@@ -8643,7 +8659,7 @@ sub _extract_defaults_from_code {
 		# Style 3: my $x = $_[0];
 		while ($code =~ /my\s+\$(\w+)\s*=\s*\$_\[(\d+)\]/g) {
 			my ($var, $index) = ($1, $2);
-			if(($index > 0) || ($var !~ /^(self|class|pkg|proto|klass)$/i)) {
+			if(($index > 0) || ($var !~ $INVOCANT_RE)) {
 				$params->{$var} ||= { position => $index };
 				$self->_log("  CODE: $var is extracted from \$_\[$index\]");
 			}
@@ -8818,56 +8834,56 @@ sub _module_constants {
 	return \%c;
 }
 
+# Split on the commas that are not inside brackets.
+sub _split_top_level {
+	my ($text) = @_;
+
+	my @items = ('');
+	my $depth = 0;
+	for my $ch (split //, $text) {
+		if(($ch eq ',') && ($depth == 0)) {
+			push @items, '';
+			next;
+		}
+		$depth++ if $ch =~ /[\(\[\{]/;
+		$depth-- if $ch =~ /[\)\]\}]/;
+		$items[-1] .= $ch;
+	}
+	return @items;
+}
+
 # The keys of a module-level hash constant, from a qw() list or a hash
-# constructor, e.g. Readonly my %OPS => (gt => sub {...}, ...).
+# constructor, e.g. Readonly my %OPS => (gt => sub {...}, ...).  Returns an
+# arrayref, or undef when there is no such hash; the answer is cached.
 sub _module_hash_keys {
 	my ($self, $name) = @_;
-	return undef unless defined($name) && length($name);
-	$self->{_module_hash_keys} //= {};
-	return $self->{_module_hash_keys}{$name} if exists($self->{_module_hash_keys}{$name});
 
-	my (@keys, %seen);
+	return undef unless defined($name) && length($name);
+
+	my $cache = $self->{_module_hash_keys} //= {};
+	return $cache->{$name} if exists($cache->{$name});
+
+	my @keys;
 	if(my $doc = $self->{_document}) {
-		my $src = $doc->serialize();
-		if($src =~ /\b(?:my|our)\s+%\Q$name\E\s*(?:=|=>)\s*(?:map\s*\{[^}]*\}\s*)?qw\s*[\(\[\{]([^\)\]\}]+)[\)\]\}]/s) {
-			for my $k (split ' ', $1) {
-				push @keys, $k unless $seen{$k}++;
-			}
-		}
-		if(!@keys && $src =~ /\b(?:my|our)\s+%\Q$name\E\s*(?:=|=>)\s*\(/) {
-			my $start = $+[0];
-			my ($depth, $i, $len) = (1, $start, length($src));
-			while($i < $len && $depth > 0) {
-				my $ch = substr($src, $i, 1);
-				$depth++ if($ch eq '(');
-				$depth-- if($ch eq ')');
-				$i++;
-			}
-			if($depth == 0) {
-				my $body = substr($src, $start, $i - $start - 1);
-				my @items;
-				my ($cur, $d) = ('', 0);
-				for my $ch (split //, $body) {
-					$d++ if $ch =~ /[\(\[\{]/;
-					$d-- if $ch =~ /[\)\]\}]/;
-					if($ch eq ',' && $d == 0) {
-						push @items, $cur;
-						$cur = '';
-						next;
-					}
-					$cur .= $ch;
-				}
-				push @items, $cur;
-				for my $item (@items) {
-					next unless $item =~ /^\s*(['"]?)([A-Za-z_]\w*)\1\s*=>/;
-					push @keys, $2 unless $seen{$2}++;
-				}
-			}
+		# A SYNOPSIS or a comment can quote a hash of the same name
+		my $src = join '', map { $_->content } grep {
+			!$_->isa('PPI::Token::Comment') && !$_->isa('PPI::Token::Pod')
+		} $doc->tokens;
+
+		my $declaration = qr/\b(?:my|our)\s+%\Q$name\E\s*=>?\s*/;
+		if($src =~ /$declaration\(?\s*(map\s*\{[^}]*\}\s*)?qw\s*[\(\[\{]([^\)\]\}]+)[\)\]\}]/) {
+			my $words_are_keys = defined($1);
+			my @words = split ' ', $2;
+			# Without a map the words are key, value pairs
+			@keys = $words_are_keys ? @words : @words[grep { !($_ % 2) } 0 .. $#words];
+		} elsif($src =~ /$declaration(\((?:[^()]++|(?1))*\))/) {
+			@keys = map { /^\s*(['"]?)([A-Za-z_]\w*)\1\s*=>/ ? $2 : () } _split_top_level(substr($1, 1, -1));
 		}
 	}
 
-	$self->{_module_hash_keys}{$name} = @keys ? \@keys : undef;
-	return $self->{_module_hash_keys}{$name};
+	my %seen;
+	@keys = grep { !$seen{$_}++ } @keys;
+	return $cache->{$name} = @keys ? \@keys : undef;
 }
 
 # --------------------------------------------------
@@ -9035,7 +9051,8 @@ sub _analyze_parameter_validation {
 	my $access = qr/(?:\$$param\b|\$\w+\s*(?:->)?\s*\{\s*['"]?$param['"]?\s*\})/;
 
 	# Die/croak if not defined
-	if ($code =~ /(?:die|croak|confess)\s+[^;]*unless\s+(?:defined\s+)?$access/s) {
+	# (but "unless $x || $y" needs neither of them in particular)
+	if ($code =~ /(?:die|croak|confess)\s+[^;]*unless\s+(?:defined\s+)?$access(?![^;]*(?:\|\||\bor\b))/s) {
 		$is_required = 1;
 	}
 
@@ -9103,6 +9120,28 @@ sub _analyze_parameter_validation {
 		delete $p->{_default} if exists $p->{_default};
 		$self->_log("  CODE: $param is required (validation check)");
 	}
+}
+
+# --------------------------------------------------
+# _has_required_guard
+#
+# Purpose:    Tell whether a routine dies unless a condition holds.
+#
+# Entry:      $code    - routine source.
+#             $pattern - regex for the test of one argument.
+#
+# Exit:       True when a croak/die/confess ... unless condition contains the
+#             test.  A condition with an alternative (unless defined($a) ||
+#             defined($b)) requires neither argument, so it does not count.
+# --------------------------------------------------
+sub _has_required_guard {
+	my ($code, $pattern) = @_;
+
+	while($code =~ /\b(?:croak|die|confess)\b[^;]*?\bunless\b([^;]*)/g) {
+		my $condition = $1;
+		return 1 if(($condition !~ /\|\||\bor\b/) && ($condition =~ $pattern));
+	}
+	return 0;
 }
 
 # --------------------------------------------------
@@ -11305,7 +11344,7 @@ sub _ctor_representative_args {
 			$args{$param_name} = [ { '_stub' => $spec->{_stub_elements} } ];
 			next;
 		}
-					my $type = $spec->{type} // 'string';
+		my $type = $spec->{type} // 'string';
 		unless (exists $REP{$type}) {
 			return undef;
 		}
@@ -11897,7 +11936,7 @@ sub _detect_constructor_requirements {
 		push @shift_params, $1;
 	}
 	# Remove $self or $class if present
-	@shift_params = grep { $_ !~ /^(self|class|pkg|proto|klass)$/i } @shift_params;
+	@shift_params = grep { $_ !~ $INVOCANT_RE } @shift_params;
 
 	if (@shift_params) {
 		$requirements{parameters} = \@shift_params;

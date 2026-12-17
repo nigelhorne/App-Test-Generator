@@ -8,6 +8,7 @@ use App::Test::Generator ();
 use App::Test::Generator::Provenance qw(source_is_valid);
 use File::Temp qw(tempdir);
 use File::Spec;
+use PPI;
 use YAML::XS qw(LoadFile);
 
 # Black-box unit tests for App::Test::Generator::SchemaExtractor.
@@ -3252,6 +3253,279 @@ END_PM
 	ok($schemas, 'schemas extracted');
 	is_deeply([sort keys %{$schemas->{analyze}{input}}], [qw(schema)],
 		'only the top-level argument is an input parameter');
+};
+
+subtest 'named arguments: slices, shifted positionals and closures' => sub {
+	my $src = <<'END_PM';
+package NamedStyles;
+
+use Carp qw(croak);
+
+sub padded_slice {
+	my ($self, %args) = @_;
+	my ($id, $results) = @args{qw( id results )};
+	return "$id$results";
+}
+
+sub quoted_slice {
+	my ($self, %args) = @_;
+	my ($id, $results) = @args{'id', "results"};
+	return "$id$results";
+}
+
+sub ref_slice {
+	my $args = { @_ };
+	my ($id) = @{$args}{qw(id)};
+	my ($results) = @$args{qw/results/};
+	return "$id$results";
+}
+
+sub shift_then_hash {
+	my $self = shift;
+	my $name = shift;
+	my %opts = @_;
+	croak 'name required' unless defined $name;
+	return $name . ($opts{suffix} // 'x');
+}
+
+sub shift_then_hashref {
+	my $class = shift;
+	my $first = shift;
+	my $opts = { @_ };
+	return $first . $opts->{suffix};
+}
+
+sub closure_after_shift {
+	my $self = shift;
+	my $first = shift;
+	my $cb = sub { my (%o) = @_; return $o{deep} };
+	return $cb->($first);
+}
+
+sub closure_after_list {
+	my @list = @_;
+	my $cb = sub { my (%o) = @_; return $o{deep} };
+	return $cb->(@list);
+}
+
+sub closure {
+	my ($self, $first) = @_;
+	my $cb = sub { my (%o) = @_; return $o{deep} };
+	return $cb->($first);
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'NamedStyles.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+
+	for my $name (qw(padded_slice quoted_slice ref_slice)) {
+		is_deeply([sort keys %{$schemas->{$name}{input}}], [qw(id results)], "$name gives exactly its keys");
+	}
+
+	my $input = $schemas->{shift_then_hash}{input};
+	is_deeply([sort keys %{$input}], [qw(name suffix)], 'a shifted argument before the hash is kept');
+	is($input->{name}{position}, 0, 'the shifted argument is positional');
+	is($input->{name}{optional}, 0, 'and required');
+	is($input->{suffix}{named}, 1, 'the hash key is a named option after it');
+
+	$input = $schemas->{shift_then_hashref}{input};
+	is($input->{first}{position}, 0, 'a shifted argument before { @_ } is positional');
+	is($input->{suffix}{named}, 1, 'and the { @_ } key is a named option after it');
+
+	is_deeply([sort keys %{$schemas->{closure}{input}}], [qw(first)],
+		'a closure unpacking its own @_ does not replace the signature');
+	is_deeply([sort keys %{$schemas->{closure_after_shift}{input}}], [qw(first)],
+		'nor add its keys to shifted arguments');
+	ok(!exists $schemas->{closure_after_list}{input}{deep}, 'nor to a copied argument list');
+};
+
+subtest 'guards on named arguments' => sub {
+	my $src = <<'END_PM';
+package NamedGuards;
+
+use Carp qw(croak);
+
+sub either {
+	my ($self, %args) = @_;
+	croak 'need one' unless defined($args{a}) || defined($args{b});
+	return 1;
+}
+
+sub either_truthy {
+	my ($self, %args) = @_;
+	croak 'need one' unless $args{a} || $args{b};
+	return 1;
+}
+
+sub both {
+	my ($self, %args) = @_;
+	croak 'need both' unless defined($args{a}) && defined($args{b});
+	return 1;
+}
+
+=head2 rows
+
+=head4 Input
+
+  { rows => { type => 'arrayref', min => 2 } }
+
+=cut
+
+sub rows {
+	my ($self, %args) = @_;
+	croak 'rows' unless @{$args{rows}};
+	for my $row (@{$args{rows}}) { print $row->{x} }
+	return 1;
+}
+
+sub row_elements {
+	my ($self, %args) = @_;
+	for my $row (@{$args{rows}}) { print $row->{x} }
+	return 1;
+}
+
+=head2 describe
+
+=over 4
+
+=item C<$label> - the label
+
+Optional.
+
+=back
+
+=cut
+
+sub describe {
+	my ($self, $label) = @_;
+	croak 'no label set' unless defined($self->{label});
+	return $label;
+}
+
+sub previous($self, $name) {
+	my $old = $self->{name} // 'none';
+	return "$old$name";
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'NamedGuards.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+
+	is($schemas->{either}{input}{$_}{optional}, 1, "either/or guard: $_ alone is not required") for qw(a b);
+	is($schemas->{either_truthy}{input}{$_}{optional}, 1, "truthy either/or guard: $_ alone is not required") for qw(a b);
+	is($schemas->{both}{input}{$_}{optional}, 0, "and guard: $_ is required") for qw(a b);
+	is($schemas->{rows}{input}{rows}{min}, 2, 'a non-empty guard does not lower a documented minimum');
+	is($schemas->{rows}{input}{rows}{optional}, 0, 'an argument dereferenced by its guard is required');
+	is_deeply($schemas->{row_elements}{input}{rows}{schema}, { type => 'hashref' },
+		'elements read in a for loop are hashrefs, as in a foreach loop');
+	is($schemas->{describe}{input}{label}{optional}, 1, 'a guard on $self->{label} is not a guard on $label');
+	is($schemas->{previous}{input}{name}{optional}, 0, 'a default for $self->{name} is not a default for $name');
+};
+
+subtest 'prose is not a member list or a constraint' => sub {
+	my $src = <<'END_PM';
+package ProseLike;
+
+=head2 prose
+
+=over 4
+
+=item C<$who>
+
+Username or email of the person.
+
+=item C<$level>
+
+C<low> or C<high>
+
+=item C<$data>
+
+String or arrayref.
+
+=item C<$port>
+
+integer port to bind (min 1024 unless root)
+
+=item C<$mode>
+
+string (min 2)
+
+=back
+
+=cut
+
+sub prose {
+	my ($self, $who, $level, $data, $port, $mode) = @_;
+	return 1;
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'ProseLike.pm');
+	my $input = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1)->{prose}{input};
+
+	ok(!exists $input->{who}{memberof}, '"Username or email" is a description');
+	ok(!exists $input->{data}{memberof}, '"String or arrayref" is a type');
+	is_deeply($input->{level}{memberof}, [qw(low high)], 'C<low> or C<high> is a member list');
+	ok(!exists $input->{port}{min}, 'a parenthesised remark later in the sentence is not a constraint');
+	is($input->{mode}{min}, 2, 'one directly after the type is');
+};
+
+subtest 'module hash constant as a nested member list' => sub {
+	my $src = <<'END_PM';
+package OpsLike;
+
+use Carp qw(croak);
+
+=head1 SYNOPSIS
+
+  my %OPS = (wrong => 1);
+
+=cut
+
+our %OPS = (
+	# greater than, strictly
+	gt => 1,	# (one
+	lt => 2,
+);
+
+=head2 evaluate
+
+=head4 INPUT
+
+    id, checks ([ { op, value } ]) : required
+
+=cut
+
+sub evaluate {
+	my ($self, %args) = @_;
+	my %seen;
+	for my $check (@{$args{checks}}) {
+		my $op = $check->{op};
+		$seen{$op}++;
+		croak 'bad op' unless exists $OPS{$op};
+	}
+	return 1;
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'OpsLike.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+	is_deeply($schemas->{evaluate}{input}{checks}{schema}{op}{memberof}, [qw(gt lt)],
+		'keys come from the code, not from POD, comments or another hash');
+
+	my $extractor = App::Test::Generator::SchemaExtractor->new(input_file => $pm);
+	$extractor->{_document} = PPI::Document->new(\'my %pairs = qw(a 1 b 2); my %set = (map { $_ => 1 } qw(x y));');
+	is_deeply($extractor->_module_hash_keys('pairs'), [qw(a b)], 'the values of a qw() pair list are not keys');
+	is_deeply($extractor->_module_hash_keys('set'), [qw(x y)], 'every word of a mapped qw() list is a key');
+	is($extractor->_module_hash_keys('absent'), undef, 'an unknown hash has no keys');
 };
 
 done_testing();

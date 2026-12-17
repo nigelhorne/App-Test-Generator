@@ -58,6 +58,20 @@ Revision history for App-Test-Generator
 	  list context.  This fixes the Email::Abuse::Investigator t/all-fuzz.t
 	  failures for all_domains, form_contacts, unresolved_contacts, forgeries,
 	  unknown_senders, own_failures, abuse_groups, xarf, v3 and v4
+	- Named arguments: scalars shifted off before `my %opts = @_` are kept as
+	  positional arguments; `@args{'a', 'b'}`, `@$args{...}` and
+	  `@{$args}{...}` slices are read, and `qw( a b )` with inner spaces no
+	  longer adds an argument with an empty name; a closure that unpacks its
+	  own @_ does not change the routine's arguments
+	- `croak ... unless defined($args{a}) || defined($args{b})` requires
+	  neither argument by itself, a non-empty arrayref guard does not lower a
+	  documented minimum, and `$self->{name}` is not read as the argument
+	  `name` by the guard and default checks
+	- "Username or email of the person" and "string or arrayref" in POD are
+	  not taken as lists of allowed values, and a remark in parentheses later
+	  in a sentence is not taken as a constraint
+	- Member lists taken from a module-level hash ignore hashes of the same
+	  name in POD and comments
 	- A schema whose output is always `DIES` now overrides a per-case `OK`
 	  status, such as a BOM or other boundary probe.  This fixes the
 	  Database::Abstraction::Query->new harness that wrongly expected survival
