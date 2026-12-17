@@ -2350,7 +2350,7 @@ sub _generate_string_cases
 	# path as "not given" rather than as a directory that does not exist.
 	# A minimum of zero already produced the empty string above, and a pattern
 	# is not assumed to match it.
-	if(!$spec->{'_directory'} && !defined($spec->{min}) && !defined($spec->{matches})
+	if(!$spec->{'_directory'} && !$spec->{'_may_refuse_empty'} && !defined($spec->{min}) && !defined($spec->{matches})
 		&& (!defined($spec->{max}) || ($spec->{max} > 0))) {
 		if($config{'test_empty'}) {
 			# An empty value the code refuses is an error, not a survival case.
@@ -2452,8 +2452,9 @@ sub _generate_string_cases
 				{ %{$mandatory_args}, ( $arg_name => [], _STATUS => 'DIES', _LINE => __LINE__ ) },
 				{ %{$mandatory_args}, ( $arg_name => {}, _STATUS => 'DIES', _LINE => __LINE__ ) };
 		}
+		push @cases, { %{$mandatory_args}, ( $arg_name => \'ref to scalar', _STATUS => 'DIES', _LINE => __LINE__ ) }
+			unless($spec->{'_dereferenced'});
 		push @cases,
-			{ %{$mandatory_args}, ( $arg_name => \'ref to scalar', _STATUS => 'DIES', _LINE => __LINE__ ) },
 			{ %{$mandatory_args}, ( $arg_name => sub { die 'boom' }, _STATUS => 'DIES', _LINE => __LINE__ ) },
 			{ %{$mandatory_args}, ( $arg_name => bless({}, 'Evil::Class'), _STATUS => 'DIES', _LINE => __LINE__ ) },
 			# { %{$mandatory_args}, ( $arg_name => [1, 2, 3], _STATUS => 'DIES', _LINE => __LINE__ ) },	# Generates false positives. Why?
@@ -2575,6 +2576,8 @@ sub generate_tests
 							# survival case.  Leave the field non-empty for the
 							# shared push below, which expects a clean return.
 							push @cases, { _input => {%case_input}, _STATUS => 'DIES', _LINE => __LINE__ };
+							$case_input{$field} = $non_empty;
+						} elsif($spec->{'_may_refuse_empty'}) {
 							$case_input{$field} = $non_empty;
 						}
 					}

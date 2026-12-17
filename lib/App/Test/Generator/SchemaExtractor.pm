@@ -65,6 +65,8 @@ Readonly my $UNSAFE_CHAR_RE    => qr/[`{};]/;
 # --------------------------------------------------
 Readonly my $INVOCANT_RE => qr/^(?:self|class|pkg|proto|klass)$/i;
 
+Readonly my $NEEDS_SHAPED_HASH => 'needs a hashref in the shape its POD documents; a generated hash has arbitrary keys';
+
 # --------------------------------------------------
 # strict_pod levels — integer values stored internally
 # but referred to by name everywhere in code
@@ -1702,7 +1704,18 @@ sub extract_all {
 		# describes what some entries mean (resolve_values' cache) is not
 		# this: arbitrary keys are legal there, so it is still fuzzed.
 		if((my $pod = $method->{pod} // '') =~ /(?:HASHREF|hashref)\s+of\s*\{|(?:HASHREF|hashref)[^\n]*\bmodel store\b/i) {
-			$schema->{skip} //= 'needs a hashref in the shape its POD documents; a generated hash has arbitrary keys';
+			$schema->{skip} //= $NEEDS_SHAPED_HASH;
+		}
+
+		# lookup_point's key has a number of decimals held in a constant, and
+		# resolve_column's column must be a key of the rows passed with it
+		for my $name (sort keys %{$schema->{input} // {}}) {
+			if(grep { !$_->[1] && ($_->[0] =~ m{\$\Q$name\E\s*=~\s*/([^/\n]+)/}) && !_pattern_is_self_contained($1) } $self->_guard_conditions($body)) {
+				$schema->{skip} //= "'$name' must match a pattern that is only known at run time";
+			} elsif(($body =~ /\$(\w+)\s*=\s*1\s+if\s*\(?\s*exists\s*\(?\s*\$\w+\s*->\s*\{\s*\$\Q$name\E\s*\}/)
+			   && ($body =~ /\b(?:croak|die|confess)\b[^;]*!\s*\$\Q$1\E\b/)) {
+				$schema->{skip} //= "'$name' must be a key of the rows passed with it";
+			}
 		}
 
 		# Settings that name a database, a user and a password describe a
@@ -1871,6 +1884,16 @@ sub extract_all {
 					last;
 				}
 			}
+		}
+	}
+
+	# An optional hashref that new() hands to a routine skipped above because
+	# a generated hash has the wrong keys is not passed to new() either.
+	if($ctor_body && $schemas{new}) {
+		my $input = $schemas{new}{input} // {};
+		for my $param (grep { ($input->{$_}{type} // '') eq 'hashref' && $input->{$_}{optional} } sort keys %{$input}) {
+			next unless($ctor_body =~ /->\s*(\w+)\s*\(\s*\$\w+\s*(?:->)?\s*\{\s*['"]?\Q$param\E['"]?\s*\}/);
+			$input->{$param}{_omit} = 1 if($schemas{$1} && (($schemas{$1}{skip} // '') eq $NEEDS_SHAPED_HASH));
 		}
 	}
 
@@ -2657,7 +2680,11 @@ sub _analyze_method {
 			$schema->{input}{$name}{optional} //= 0;	# required unless either says otherwise
 			$schema->{input}{$name}{memberof}  = $pod_p->{memberof}  if defined $pod_p->{memberof};
 			$schema->{input}{$name}{matches}   = $pod_p->{matches}   if defined $pod_p->{matches};
-			$schema->{input}{$name}{type}      = $pod_p->{type}      if defined $pod_p->{type};
+			if(defined($pod_p->{type})) {
+				# The validator accepts any scalar, so the type is only documented
+				$schema->{input}{$name}{_source} = SOURCE_INPUT_SPEC if(($schema->{input}{$name}{type} // '') eq 'scalar');
+				$schema->{input}{$name}{type} = $pod_p->{type};
+			}
 			$schema->{input}{$name}{min}       = $pod_p->{min}       if defined $pod_p->{min};
 			$schema->{input}{$name}{max}       = $pod_p->{max}       if defined $pod_p->{max};
 			# A documented element or value shape is structural, not a
@@ -2717,6 +2744,8 @@ sub _analyze_method {
 		my $q = quotemeta($name);
 		# $self->{name} is the object's state, not the argument called name
 		my $field = qr/\$(?!self\b)\w+\s*(?:->)?\s*\{\s*['"]?$q['"]?\s*\}/;
+		$self->_resolve_scalar_type($spec, $name, $pod) if(($spec->{type} // '') eq 'scalar');
+		$self->_apply_lookup_guard($spec, $name, $bare_code);
 		$spec->{optional} = 0 if $self->_has_required_guard($bare_code, qr/\bdefined\s*\(\s*$field\s*\)/);
 		# An empty string is false, so a guard on the value itself rejects it.
 		# A spec that says optional wins: the guard may follow a return.
@@ -5755,6 +5784,10 @@ sub _analyze_output_from_pod {
 				my $word = lc($1);
 				$output->{type} = ($word =~ /^array|^list/) ? 'arrayref' : 'hashref';
 				$self->_log("  OUTPUT: type '$output->{type}' from =head4 Output shape");
+			} elsif($block =~ /\A(?:An?\s+)?L<[A-Z]\w*(?:::\w+)+>/) {
+				# "An L<LWP::UserAgent>, ..."
+				$output->{type} = 'object';
+				$self->_log("  OUTPUT: type 'object' from =head4 Output link to a class");
 			}
 		}
 
@@ -6114,7 +6147,9 @@ sub _analyze_output_from_code
 					$min = -1;
 				} elsif($ret =~ /^ord[\s\(]/) {
 					$return_types{integer}++;
-				} elsif ($ops_ret =~ /=/ && $ops_ret =~ /\$\w+/) {
+				} elsif ($ret =~ /\A[A-Z]\w*(?:::\w+)*\s*->\s*new\b/) {
+					$return_types{object} += 2;
+				} elsif ($ops_ret =~ /(?<![=!<>])=(?![=~>])/ && $ops_ret =~ /\$\w+/) {
 					# Assignment returning a value (e.g. $self->{status} = $status)
 					# If assignment involves a numeric literal or variable, assume numeric intent.
 					# $1, $2 and friends are regex captures - strings, not numeric
@@ -6135,7 +6170,9 @@ sub _analyze_output_from_code
 					# along, not an arrayref being returned. CGI::Info::get_cookie
 					# returns $self->cookie(\@_) and was typed as returning an
 					# arrayref because of it.
-					(my $ref_ret = $ret) =~ s/\\\@_\b//g;
+					(my $ref_ret = $ops_ret) =~ s/\\\@_\b//g;
+					# Nor is a reference inside a call's arguments: save($path, \@rows)
+					$ref_ret =~ s/(?<=\w)\s*\(.*//s if($ref_ret =~ /\A[A-Za-z_]\w*(?:::\w+)*\s*\(/);
 					if ($ref_ret =~ /\\\@/) {
 						$return_types{arrayref}++;
 					} elsif ($ref_ret =~ /\\\%/) {
@@ -6492,7 +6529,8 @@ sub _detect_void_context {
 		$no_value_returns++ if($ret =~ /^(if|unless)\s/);
 		$true_returns++ if $ret eq '1';
 		$self_returns++ if $ret eq '$self';
-		if ($ret =~ /\?\s*1\s*:\s*0\b/) {
+		# A ternary inside a returned hash or array is only one of its values
+		if($ret !~ /\A[\{\[]/ && $ret =~ /\?\s*1\s*:\s*0\b/) {
 			# Strong boolean signal: ternary returning 1/0
 			$true_returns++;
 			# $self->_log("  OUTPUT: Ternary 1:0 return detected, treating as boolean (+40)");
@@ -7992,7 +8030,8 @@ sub _argument_unpacking {
 #
 # Purpose:    Read how a routine unpacks @_ when the arguments end in a hash
 #             or list: my ($self, $x, %args) = @_, my %args = @_, or
-#             my $args = { @_ }, with any scalars shifted off first.
+#             my $args = { @_ }, with any scalars shifted off first.  After
+#             such scalars, get_params(undef, \@_) reads the rest as a hash.
 #
 # Entry:      $code - routine source.
 #
@@ -8027,6 +8066,11 @@ sub _slurpy_arguments {
 			hash => defined($hash) ? substr($hash, 1) : undef,
 		};
 	}
+	# Whatever new() calls it, its first argument is the class
+	shift @positional if(@positional && ($code =~ /\A\s*sub\s+new\b/));
+	@positional = grep { $_ !~ $INVOCANT_RE } map { substr($_, 1) } @positional;
+	return { positional => \@positional, hash => undef }
+		if(@positional && ($code =~ /\bget_params\s*\(\s*undef\s*,\s*\\?\@_\s*\)/));
 	return undef;
 }
 
@@ -9423,9 +9467,10 @@ sub _analyze_parameter_validation {
 	# A routine that refuses an empty value ("croak ... unless defined $x &&
 	# length $x") does not accept one, so the harness's empty-string case is
 	# an error rather than a survival case.
-	if(grep { $_->[0] =~ /length\s*\(?\s*$access|defined\s+$access.*?\blength\b/s } $self->_guard_conditions($code)) {
+	if(my @refusals = grep { $_->[0] =~ /length\s*\(?\s*$access|defined\s+$access.*?\blength\b/s } $self->_guard_conditions($code)) {
 		$is_required = 1;
-		$p->{_not_empty} = 1;
+		# Inside an if, something else decides whether it is refused
+		$p->{(grep { !$_->[2] } @refusals) ? '_not_empty' : '_may_refuse_empty'} = 1;
 		$self->_log("  CODE: $param must not be empty (the code rejects it)");
 	}
 
@@ -9487,6 +9532,62 @@ sub _analyze_parameter_validation {
 }
 
 # --------------------------------------------------
+# _resolve_scalar_type
+#
+# Purpose:    Replace the validator type 'scalar', which the harness does not
+#             have, by the type the POD gives ("max => positive integer"), or
+#             by string.
+#
+# Entry:      $spec - the parameter, modified in place.
+#             $name - its name.
+#             $pod  - the routine's POD.
+#
+# Exit:       Returns nothing.
+# --------------------------------------------------
+sub _resolve_scalar_type {
+	my ($self, $spec, $name, $pod) = @_;
+
+	$spec->{type} = 'string';
+	return unless(($pod // '') =~ /^[ \t]*['"]?\Q$name\E['"]?\s*(?:=>|:)\s*(?:(positive|non-negative)\s+)?(integer|number|boolean)\b/m);
+
+	$spec->{type} = $2;
+	$spec->{min} //= ($1 eq 'positive') ? 1 : 0 if($1 && ($2 eq 'integer'));
+	# The validator accepts any scalar, so the type is only documented
+	$spec->{_source} = SOURCE_INPUT_SPEC;
+	$self->_log("  POD: scalar $name is documented as $spec->{type}");
+}
+
+# --------------------------------------------------
+# _apply_lookup_guard
+#
+# Purpose:    Take the keys of a file-level hash as the accepted values of an
+#             argument that must be one of them:
+#             my $level = $LEVELS{$name} or croak ...
+#
+# Entry:      $spec - the parameter, modified in place.
+#             $name - its name.
+#             $code - the routine's source, without comments.
+#
+# Exit:       Returns nothing.
+# --------------------------------------------------
+sub _apply_lookup_guard {
+	my ($self, $spec, $name, $code) = @_;
+
+	return if($spec->{memberof});
+	for my $guard ($self->_guard_conditions($code)) {
+		next if($guard->[1] || $guard->[2]);
+		next unless($guard->[0] =~ /\A(?:exists\s*\(?\s*)?\$(\w+)\s*\{\s*\$(\w+)\s*\}\s*\)?\z/);
+		my ($hash, $key) = ($1, $2);
+		next unless(($key eq $name) || ($code =~ /\bmy\s+\$\Q$key\E\s*=\s*\$\w+\s*(?:->)?\s*\{\s*['"]?\Q$name\E['"]?\s*\}/));
+		my $values = $self->_module_hash_keys($hash) or next;
+		$spec->{memberof} = [ @{$values} ];
+		$spec->{_constraint_source}{memberof} = SOURCE_VALIDATOR;
+		$self->_log("  CODE: $name must be a key of %$hash");
+		last;
+	}
+}
+
+# --------------------------------------------------
 # _guard_conditions
 #
 # Purpose:    List what a routine insists on: the condition of every
@@ -9495,9 +9596,10 @@ sub _analyze_parameter_validation {
 #
 # Entry:      $code - routine source.
 #
-# Exit:       A list of [ condition text, alternative ] pairs.  Alternative is
-#             true for a condition such as defined($a) || defined($b), which
-#             requires neither argument by itself.
+# Exit:       A list of [ condition text, alternative, conditional ].
+#             Alternative is true for a condition such as defined($a) ||
+#             defined($b), which requires neither argument by itself.
+#             Conditional is true for a guard inside an if or unless block.
 # --------------------------------------------------
 sub _guard_conditions {
 	my ($self, $code) = @_;
@@ -9527,7 +9629,7 @@ sub _guard_conditions {
 		my $alternative = $parsed && $parsed->find_any(sub {
 			$_[1]->isa('PPI::Token::Operator') && ($_[1]->content =~ m{\A(?:\|\||//|or)\z})
 		});
-		push @conditions, [ $condition, $alternative ? 1 : 0 ];
+		push @conditions, [ $condition, $alternative ? 1 : 0, _is_conditional($word->statement->parent) ];
 	}
 	return @conditions;
 }
@@ -9643,6 +9745,8 @@ sub _position_get_params_input
 		return;
 	}
 	$input->{$main}{position} = 0;
+	# Params::Get passes on what a lone reference to a scalar points to
+	$input->{$main}{_dereferenced} = 1;
 	$self->_log("  CODE: $main is positional (get_params with a reference to \@_)");
 
 	return 1;
@@ -11267,7 +11371,9 @@ sub _serialize_parameter_for_yaml {
 	# it is a fixture rather than a documented domain: no outside value is
 	# expected to be an error.
 	$cleaned{_fixture} = 1 if($param->{_fixture});
-	$cleaned{_omit} = 1 if($param->{_omit});
+	for my $key (qw(_omit _dereferenced _may_refuse_empty)) {
+		$cleaned{$key} = 1 if($param->{$key});
+	}
 
 	# The element shape of an arrayref of hashrefs, read from the POD's nested
 	# key block: a YAML scalar cannot describe it.
@@ -11623,6 +11729,11 @@ sub _constructor_needs_live_dependencies
 	my $input = $ctor_schema->{input};
 	return undef unless(ref($input) eq 'HASH');
 
+	# An empty directory, which the harness can make, holds no table
+	if(!grep { (ref($input->{$_}) ne 'HASH') || $input->{$_}{optional} } qw(directory table)) {
+		return 'constructor needs a table file, which a fixture cannot provide';
+	}
+
 	for my $param (sort keys %$input) {
 		my $spec = $input->{$param};
 		next unless(ref($spec) eq 'HASH');
@@ -11888,7 +11999,11 @@ sub _ctor_representative_args {
 	my %args;
 	for my $param_name (keys %$input) {
 		my $spec = $input->{$param_name} // {};
-		next if $spec->{optional};
+		if($spec->{optional}) {
+			# No requests to somebody's server while its methods are fuzzed
+			$args{online} = 0 if(($param_name eq 'online') && (($spec->{type} // '') eq 'boolean'));
+			next;
+		}
 		# A constructor that reads a *file* argument is often not buildable
 		# from an arbitrary one: the file has to be a module, live under the
 		# class's lib_dir, or be parseable (Mutator, SchemaExtractor).  Leave

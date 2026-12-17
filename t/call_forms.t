@@ -6,13 +6,15 @@ use warnings;
 # How a generated harness calls a routine: no surplus argument for a fixed
 # signature, positions for get_params('x', \@_), rows built by position, and
 # a constructor called without the optional objects a fixture cannot provide.
-# Each was found by fuzzing HTML::D3, App::GHGen or TimeZone::TimeZoneDB.
+# Each was found by fuzzing HTML::D3, App::GHGen, TimeZone::TimeZoneDB,
+# Database::BI or Schema::Validator.
 
 use File::Path qw(make_path);
 use File::Spec;
 use File::Temp qw(tempdir);
 use IPC::Run3 qw(run3);
 use Test::Most;
+use YAML::XS ();
 
 use App::Test::Generator;
 use App::Test::Generator::SchemaExtractor;
@@ -433,6 +435,264 @@ subtest 'a row schema is checked' => sub {
 	lives_ok { $check->({ type => 'arrayref', schema => [ { type => 'string' }, 'number' ] }, 'rows', 1) } 'a list of types';
 	throws_ok { $check->({ type => 'arrayref', schema => [] }, 'rows', 1) } qr/at least one element/, 'an empty list';
 	throws_ok { $check->([ { type => 'nonsense' } ], 'rows', 1) } qr/Invalid element type/, 'an unknown type';
+};
+
+# A second module, whose constructor can ask a server unless told not to
+my $online_file = File::Spec->catfile($lib_dir, 'OnlineForms.pm');
+open($fh, '>', $online_file) or die "$online_file: $!";
+print {$fh} <<'MODULE';
+package OnlineForms;
+
+use strict;
+use warnings;
+
+use Carp qw(croak);
+use Params::Get;
+use Params::Validate::Strict qw(validate_strict);
+
+my %LEVELS = (country => { zoom => 3 }, county => { zoom => 8 });
+my $DECIMALS = 3;
+
+=head2 new
+
+=head4 Input
+
+    online     => boolean,          # optional; may the server be asked (default: 1)
+    online_max => positive integer, # optional
+    level      => string,           # optional
+    ranks      => hashref,          # optional
+
+=cut
+
+sub new
+{
+	my $class = shift;
+	my $args = validate_strict(
+		schema => {
+			online => { type => 'scalar', optional => 1, default => 1 },
+			online_max => { type => 'scalar', optional => 1, default => undef },
+			level => { type => 'string', optional => 1, default => 'county' },
+			ranks => { type => 'hashref', optional => 1, default => undef },
+		},
+		input => Params::Get::get_params(undef, \@_) // {},
+	);
+
+	my $max = $args->{online_max};
+	croak('online_max must be a positive integer') if(defined($max) && !(($max =~ /\A\d+\z/) && ($max > 0)));
+	my $level_name = $args->{level} // '';
+	my $level = $LEVELS{$level_name}
+		or croak "Unknown level '$level_name'";
+
+	return bless { %{$args}, zoom => $level->{zoom}, ranks => $class->check_ranks($args->{ranks} // {}) }, $class;
+}
+
+=head2 check_ranks
+
+=head4 Input
+
+  ranks : hashref of { country code => place rank }
+
+=cut
+
+sub check_ranks
+{
+	my ($class, $ranks) = @_;
+
+	for my $code (keys %{$ranks}) {
+		croak "'$code' is not a country code" unless($code =~ /\A[a-z]{2}\z/);
+	}
+	return $ranks;
+}
+
+=head2 resolve
+
+=head4 Input
+
+    \@values => arrayref, required
+    region   => string,   # optional
+
+=head4 Output
+
+A hashref.
+
+=cut
+
+sub resolve
+{
+	my $self = shift;
+	my $values = shift;
+
+	croak 'a request was sent' if($self->{online});
+	croak 'values must be an arrayref' unless(ref($values) eq 'ARRAY');
+	my $params = Params::Get::get_params(undef, \@_) // {};
+
+	return { count => scalar(@{$values}), region => $params->{region}, offline => $self->{online} ? 1 : 0 };
+}
+
+=head2 column
+
+=head4 Input
+
+    \@rows  => arrayref of hashrefs, required
+    $column => string, required
+
+=cut
+
+sub column
+{
+	my ($self, $rows, $column) = @_;
+
+	my $found = 0;
+	for my $row (@{$rows}) {
+		$found = 1 if exists $row->{$column};
+	}
+	croak "no column '$column'" if(@{$rows} && !$found);
+	return scalar(@{$rows});
+}
+
+=head2 point
+
+=head4 Input
+
+  key : string
+
+=cut
+
+sub point
+{
+	my ($self, $key) = @_;
+
+	croak 'not a point' unless defined($key) && $key =~ /\A\d+\.\d{$DECIMALS}\z/;
+	return $key;
+}
+
+=head2 stamp
+
+=cut
+
+sub stamp
+{
+	my $self = shift;
+	my $params = validate_strict(
+		input => Params::Get::get_params('string', \@_),
+		schema => { string => { type => 'string', optional => 0 } },
+	);
+
+	return length($params->{string}) ? 1 : 0;
+}
+
+=head2 agent
+
+=head4 Output
+
+An L<LWP::UserAgent::Throttled>, the same one each time.
+
+=cut
+
+sub agent
+{
+	my $agent = $_[0]->{agent};
+	return $agent;
+}
+
+=head2 folder
+
+=cut
+
+sub folder
+{
+	my ($self, %args) = @_;
+
+	my $dir = $ENV{CALL_FORMS_DIR};
+	if(!defined($dir)) {
+		croak 'model_dir is required' unless defined $args{model_dir} && length $args{model_dir};
+		$dir = $args{model_dir};
+	}
+	return "$dir/extracts";
+}
+
+=head2 save
+
+=cut
+
+sub save
+{
+	my ($self, $name, $rows) = @_;
+
+	$rows = [] unless ref $rows eq 'ARRAY';
+	return (1) unless @{$rows};
+	my @all = @{$rows};
+	return _write($name, { version => 1, rows => \@all }, 'log');
+}
+
+sub _write
+{
+	my ($name, $data, $what) = @_;
+
+	return (0, "cannot write a $what: no name given") unless defined($name) && length($name);
+	return (1);
+}
+
+1;
+MODULE
+close $fh;
+
+App::Test::Generator::SchemaExtractor->new(input_file => $online_file, output_dir => $schema_dir)->extract_all();
+
+# YAML::XS and not the returned schemas, which hold more than is written
+sub written { return YAML::XS::LoadFile(File::Spec->catfile($schema_dir, "$_[0].yml")) }
+
+subtest 'options of a constructor that can go online' => sub {
+	my $input = written('new')->{input};
+	is_deeply([ sort @{$input->{level}{memberof}} ], [ qw(country county) ], 'a value looked up in a file-level hash is one of its keys');
+	is($input->{online_max}{type}, 'integer', 'a validated scalar takes its documented type');
+	is($input->{online_max}{min}, 1, 'and its documented bound');
+	is($input->{online}{_source}, 'input_spec', 'which is not a check of the type');
+	ok($input->{ranks}{_omit}, 'a hashref whose keys cannot be generated is not passed');
+	harness_passes('new');
+
+	is_deeply(written('resolve')->{new}, { online => 0 }, 'methods are tested offline');
+	my ($options) = written('resolve')->{input}{region};
+	ok($options->{named}, 'get_params(undef, \@_) after a shift reads named options');
+	is(written('resolve')->{output}{type}, 'hashref', 'a ternary inside a returned hashref does not make it a boolean');
+	harness_passes('resolve');
+};
+
+subtest 'values that depend on something else are not invented' => sub {
+	like(written('column')->{skip}, qr/key of the rows/, 'a column has to be in the rows');
+	like(written('point')->{skip}, qr/run time/, 'a pattern with a variable in it');
+};
+
+subtest 'a lone reference to a scalar is not an error for Params::Get' => sub {
+	ok(written('stamp')->{input}{string}{_dereferenced}, 'recorded');
+	harness_passes('stamp');
+};
+
+subtest 'an empty value refused only inside an if' => sub {
+	my $spec = written('folder')->{input}{model_dir};
+	ok($spec->{_may_refuse_empty} && !$spec->{_not_empty}, 'is neither expected to die nor to live');
+	for my $dir (undef, '/cache') {
+		local $ENV{CALL_FORMS_DIR};
+		defined($dir) ? ($ENV{CALL_FORMS_DIR} = $dir) : delete $ENV{CALL_FORMS_DIR};
+		harness_passes('folder');
+	}
+};
+
+subtest 'a link to a class in an Output section is an object' => sub {
+	is(written('agent')->{output}{type}, 'object');
+};
+
+subtest 'a constructor that opens a table in a directory' => sub {
+	my $needs = \&App::Test::Generator::SchemaExtractor::_constructor_needs_live_dependencies;
+	my %input = map { $_ => { type => 'string', optional => 0 } } qw(directory table);
+	like($needs->({ input => \%input }), qr/table file/, 'cannot be built');
+	$input{table}{optional} = 1;
+	ok(!defined($needs->({ input => \%input })), 'unless it can do without the table');
+};
+
+subtest 'key => value in a returned call is not an assignment' => sub {
+	is(written('save')->{output}{type}, 'string', 'nor is \@all in its arguments the result');
+	harness_passes('save');
 };
 
 done_testing();

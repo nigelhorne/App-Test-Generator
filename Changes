@@ -108,6 +108,23 @@ Revision history for App-Test-Generator
 	  called by position still is: the new config key test_extra_argument
 	  is on by default, and the extractor turns it off only where the
 	  routine cannot accept one
+	- These fix the failures of t/all-fuzz.t in Database::BI and
+	  Schema::Validator:
+	  - A value the code looks up in a file-level hash
+	    (`$LEVELS{$name} or croak`) must be one of its keys
+	  - The validator type `scalar` takes the type the POD gives, and no
+	    longer stops the harness from being generated
+	  - `get_params(undef, \@_)` after a shifted argument reads named options
+	  - A lone reference to a scalar is not expected to die in a routine that
+	    reads it with `get_params('x', \@_)`, which dereferences it
+	  - An empty string refused only inside an `if` is not tested
+	  - `key => 1` in a returned call is not a numeric assignment, a ternary
+	    inside a returned hashref does not make it a boolean, and
+	    `Class->new(...)` returns an object
+	  - Routines that need a table file, a column of the rows passed to them,
+	    or a pattern known only at run time are skipped
+	- Methods of a class whose constructor has a boolean `online` option are
+	  tested with it off, so that fuzzing sends no requests
 	- A name found only in prose is no longer taken for an argument when the
 	  Input spec documents every argument of the signature
 	- A routine that reads its arguments with get_params('data', \@_) is
