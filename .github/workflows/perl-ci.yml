@@ -35,14 +35,6 @@ jobs:
           - "5.38"
           - "5.40"
           - "5.42"
-        exclude:
-          - os: windows-latest
-            perl: "5.40"
-        # 5.44.0 has the core bug Perl/perl5#24933 (GitHub issue #11), which
-        # ATG tripped through Text::Balanced; keep one job on it.
-        include:
-          - os: ubuntu-latest
-            perl: "5.44"
     name: Perl ${{ matrix.perl }} on ${{ matrix.os }}
     env:
       AUTOMATED_TESTING: 1
@@ -56,6 +48,10 @@ jobs:
         uses: shogo82148/actions-setup-perl@v1.44.6
         with:
           perl-version: ${{ matrix.perl }}
+          # The default Windows 5.40 build cannot load XS modules ("loadable library
+          # and perl binaries are mismatched"), so use Strawberry Perl there.
+          # https://github.com/shogo82148/actions-setup-perl/issues/2310
+          distribution: ${{ (runner.os == 'Windows' && matrix.perl == '5.40') && 'strawberry' || 'default' }}
 
       - name: Get exact Perl binary version for cache key
         id: perl-version

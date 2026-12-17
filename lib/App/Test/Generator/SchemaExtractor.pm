@@ -1622,7 +1622,7 @@ sub extract_all {
 		# Database::BI::Password::hash_password does.
 		# A plain positional signature has no slurpy and keeps every
 		# position: only the arguments left over after a slurpy are named.
-		if(my $unpacked = _slurpy_arguments($body)) {
+		if(my $unpacked = $self->_slurpy_arguments($body)) {
 			my @prefix = @{$unpacked->{positional}};
 
 			# Keep the leading scalars positional (by name where the merge
@@ -2627,6 +2627,7 @@ sub _analyze_method {
 			my $pod_p = $pod_params->{$name};
 			$schema->{input}{$name} //= {};
 			$schema->{input}{$name}{optional}  = $pod_p->{optional}  if defined $pod_p->{optional};
+			$schema->{input}{$name}{optional} //= 0;	# required unless either says otherwise
 			$schema->{input}{$name}{memberof}  = $pod_p->{memberof}  if defined $pod_p->{memberof};
 			$schema->{input}{$name}{matches}   = $pod_p->{matches}   if defined $pod_p->{matches};
 			$schema->{input}{$name}{type}      = $pod_p->{type}      if defined $pod_p->{type};
@@ -2670,14 +2671,15 @@ sub _analyze_method {
 	# A validator may leave a parameter optional so the body can explain why
 	# it is needed, and any style may refuse an empty arrayref.  The guards
 	# in the body still make that parameter required / non-empty.
+	my $bare_code = _strip_comments($code, $method->{node});
 	for my $name (keys %{ $schema->{input} // {} }) {
 		my $spec = $schema->{input}{$name};
 		next unless ref($spec) eq 'HASH';
 		my $q = quotemeta($name);
 		# $self->{name} is the object's state, not the argument called name
 		my $field = qr/\$(?!self\b)\w+\s*(?:->)?\s*\{\s*['"]?$q['"]?\s*\}/;
-		$spec->{optional} = 0 if _has_required_guard($code, qr/\bdefined\s*\(\s*$field\s*\)/);
-		if((($spec->{type} // '') eq 'arrayref') && _has_required_guard($code, qr/\@\{\s*$field\s*\}/)) {
+		$spec->{optional} = 0 if $self->_has_required_guard($bare_code, qr/\bdefined\s*\(\s*$field\s*\)/);
+		if((($spec->{type} // '') eq 'arrayref') && $self->_has_required_guard($bare_code, qr/\@\{\s*$field\s*\}/)) {
 			$spec->{min} = 1 if(($spec->{min} // 0) < 1);
 			# Under strict the guard itself dies when the argument is absent
 			$spec->{optional} = 0 unless(defined($spec->{_default}));
@@ -2690,7 +2692,7 @@ sub _analyze_method {
 
 $schema->{output} = $self->_analyze_output(
 	$method->{pod},
-	$method->{body},
+	$bare_code,
 	$method->{name}
 );
 
@@ -4940,24 +4942,19 @@ sub _pod_documents_class_invocant {
 #
 # Entry:      $code - source fragment (a parameter body or a return value).
 #
-# Exit:       The fragment with each quoted string and regex literal body
-#             emptied.  Undef is treated as an empty fragment.
+# Exit:       The fragment with each quoted string, word list and regex
+#             replaced by ''.  Undef is treated as an empty fragment.
 # --------------------------------------------------
 sub _strip_literals {
-	my ($code) = @_;
+	my ($self, $code) = @_;
 
 	return '' unless defined($code);
 
-	$code =~ s/'(?:\\.|[^'\\])*'/''/g;
-	$code =~ s/"(?:\\.|[^"\\])*"/""/g;
-
-	# m{...}, qr{...} and s{...}{...}, which a '/' pattern would miss.
-	$code =~ s{\b(?:qr|m|s|tr|y)\s*\{(?:\\.|[^{}\\]|\{[^{}]*\})*\}
-		(?:\s*[a-z]*\s*\{(?:\\.|[^{}\\]|\{[^{}]*\})*\})?}{''}gx;
-	$code =~ s{\b(?:qr|m|s|tr|y)\s*/(?:\\.|[^/\\])*/}{''}g;
-	$code =~ s{([=!]~\s*)/(?:\\.|[^/\\])*/}{"$1"}g;
-
-	return $code;
+	my $doc = $self->_ppi($code) or return $code;
+	return join '', map {
+		($_->isa('PPI::Token::Quote') || $_->isa('PPI::Token::QuoteLike') || $_->isa('PPI::Token::Regexp'))
+			? "''" : $_->content
+	} $doc->tokens;
 }
 
 # --------------------------------------------------
@@ -4969,27 +4966,26 @@ sub _strip_literals {
 #             (an example in extract_all() once added $password to its schema).
 #
 # Entry:      $code - source fragment (a method body).
-#             $node - optional PPI node for the same code.  When given, its
-#                     token stream is used, so a '#' inside a quoted string
-#                     is kept.
+#             $node - optional PPI node for the same code, to save parsing it.
 #
-# Exit:       The fragment with each comment removed.  Undef is treated as an
-#             empty fragment.
+# Exit:       The fragment with each comment removed.  A heredoc becomes '':
+#             PPI keeps its body apart from its marker, and a marker alone
+#             would swallow the rest of the routine when parsed again.
+#             Undef is treated as an empty fragment.
 # --------------------------------------------------
 sub _strip_comments {
 	my ($code, $node) = @_;
 
 	return '' unless defined($code);
 
-	if($node && $node->can('tokens')) {
-		return join '', map {
-			$_->isa('PPI::Token::Comment') ? '' : $_->content
-		} $node->tokens;
-	}
+	$node = PPI::Document->new(\$code) unless($node && $node->can('tokens'));
+	return $code unless $node;
 
-	# No PPI node (a synthesized class method): fall back to line comments.
-	$code =~ s/[ \t]*\#[^\n]*//g;
-	return $code;
+	return join '', map {
+		$_->isa('PPI::Token::Comment') ? ''
+			: $_->isa('PPI::Token::HereDoc') ? "''"
+			: $_->content
+	} $node->tokens;
 }
 
 # --------------------------------------------------
@@ -5183,9 +5179,10 @@ sub _apply_pod_input_table {
 				my $type = $types{lc($fields->{type})};
 				$p->{type} = $type if defined($type);
 			}
-			# A parameter the hash documents is required unless it says
-			# otherwise, as the table parser treats a bare row.
-			$p->{optional} = ($fields->{optional} ? 1 : 0);
+			# Record only what the hash states: _determine_optional_status
+			# makes an argument required when its spec says nothing.
+			my $stated = $fields->{optional} // $fields->{nullable};
+			$p->{optional} = ($stated ? 1 : 0) if defined($stated);
 			$p->{isa} = $fields->{isa}
 				if defined($fields->{isa}) && $fields->{isa} !~ /\Aundef\z/i;
 			# The documented values are the domain: a generated string outside
@@ -5581,7 +5578,13 @@ sub _analyze_output_from_pod {
 		#   {...}  — hashref spec; look for type => inside, or isa => for object
 		if($pod =~ /=head4\s+Output\b(.*?)(?==head|\z)/si) {
 			my $block = $1;
+			my $shape_re = qr/\A(?:(?:Always|Usually)\s+)?(?:An?\s+)?(Hashref|Hash|Arrayref|Array|List)(?=\s*(?:of\b|:|\(|\[|\.|;|,|\z))/i;
 			$block =~ s/^\s+//;
+			# As in an Input section, prose may introduce the specification
+			# ("Cookie set:").  It is the first indented hash that opens
+			# with a type or class, unless the prose names the container.
+			$block =~ s/\A.*?^[ \t]+(?=\{\s*(?:#[^\n]*\n\s*)*['"]?(?:type|isa)\b)//ms
+				unless($block =~ /\A[(\[\{]/ || $block =~ $shape_re);
 			if($block =~ /^\(/) {
 				$output->{type} = 'array';
 				$self->_log("  OUTPUT: type 'array' from =head4 Output list notation");
@@ -5591,8 +5594,9 @@ sub _analyze_output_from_pod {
 					$self->_log("  OUTPUT: type 'arrayref' from =head4 Output arrayref notation");
 				}
 			} elsif($block =~ /^\{/) {
-				if($block =~ /type\s*=>\s*['"]?(\w[\w:]*?)['"]?\s*[,}]/i) {
+				if($block =~ /\btype['"]?\s*=>\s*['"]?(\w[\w:]*?)(?:\s*\|\s*undef)?['"]?\s*[,}]/i) {
 					my $type = lc($1);
+					$type = 'boolean'  if $type eq 'scalar' && $block =~ /\bvalues['"]?\s*=>\s*\[\s*0\s*,\s*1\s*\]/;
 					$type = 'string'   if $type eq 'scalar' || $type eq 'scalarref' || $type eq 'str';
 					$type = 'integer'  if $type eq 'int';
 					$type = 'number'   if $type eq 'float' || $type eq 'num';
@@ -5616,7 +5620,7 @@ sub _analyze_output_from_pod {
 					$output->{type} = 'hashref';
 					$self->_log("  OUTPUT: type 'hashref' from =head4 Output record notation");
 				}
-			} elsif($block =~ /\A(?:(?:Always|Usually)\s+)?(?:An?\s+)?(Hashref|Hash|Arrayref|Array|List)(?=\s*(?:of\b|:|\(|\[|\.|;|,|\z))/i) {
+			} elsif($block =~ $shape_re) {
 				# A documented shape such as "Hashref: column_name => {...}",
 				# "Arrayref of hashrefs" or "Always an arrayref of hashrefs"
 				# names the container first.  "The hash string." names a
@@ -5917,7 +5921,7 @@ sub _analyze_output_from_code
 				# string are not arithmetic.  SafeUA::numeric_host returns a
 				# dotted quad and sprintf('%04d-...') returns a date: neither
 				# is a number, though /:/ has a '/' and '%04d' a '%'.
-				my $ops_ret = _strip_literals($ret);
+				my $ops_ret = $self->_strip_literals($ret);
 
 				# Literal values
 				if ($ret eq '1' || $ret eq '0') {
@@ -7021,7 +7025,7 @@ sub _analyze_code {
 		}
 
 		# Style 2: postfix unless
-		if ($code =~ /\b(croak|die|confess)\b[^;]*\bunless\s+defined\s*\(\s*\$$param\s*\)/) {
+		if ($self->_has_required_guard($code, qr/\Adefined\s*\(\s*\$$param\s*\)/)) {
 			$$p->{optional} = 0;
 			$self->_log("  CODE: $param is required (postfix undef check)");
 		}
@@ -7130,7 +7134,7 @@ sub _analyze_parameter_type {
 	if (!$p->{type}) {
 		# A '-' or '%' in 'Period-over-period' or "%04d" is text, not
 		# arithmetic, so the operators are looked for outside the literals.
-		my $ops_code = _strip_literals($code);
+		my $ops_code = $self->_strip_literals($code);
 		# An explicit looks_like_number($param) check is a direct
 		# numeric-type assertion by the author, stronger evidence than
 		# incidental arithmetic adjacency (e.g. $param is only ever
@@ -7405,7 +7409,7 @@ sub _detect_filehandle_type {
 	my ($self, $p, $param, $code) = @_;
 
 	return unless defined $param && $param =~ /^\w+$/;
-	$code = _strip_literals($code);
+	$code = $self->_strip_literals($code);
 
 	# File handle operations.  The builtin has to be a name of its own: an
 	# underscore before it means a call such as _json_read($path), whose
@@ -7767,6 +7771,92 @@ sub _extract_error_constraints {
 
 }
 
+# True when an element sits in an anonymous sub inside the routine.  The
+# routine can itself be anonymous (before foo => sub { ... }): an outermost
+# sub in the first statement is the routine and not a closure.
+sub _in_closure {
+	my ($element) = @_;
+
+	my @subs;
+	for(my $node = $element->parent; $node; $node = $node->parent) {
+		next unless $node->isa('PPI::Structure::Block');
+		my $before = $node->sprevious_sibling or next;
+		# sub ($x) { ... }: step back over a prototype or signature
+		$before = $before->sprevious_sibling || $before unless $before->isa('PPI::Token::Word');
+		push @subs, $before if($before->isa('PPI::Token::Word') && ($before->content eq 'sub'));
+	}
+	return 0 unless @subs;
+
+	my $first = $element->top->schild(0);
+	my $is_anonymous = !$first->isa('PPI::Statement::Sub') && ($subs[-1]->statement == $first);
+	return (@subs > ($is_anonymous ? 1 : 0)) ? 1 : 0;
+}
+
+# --------------------------------------------------
+# _argument_unpacking
+#
+# Purpose:    List the statements in which a routine takes its arguments out
+#             of @_, in source order.  Closures unpack their own @_, so they
+#             are left out.
+#
+# Entry:      $code - routine source.
+#
+# Exit:       An arrayref of hashrefs:
+#               style - list    my (...) = @_, or my %h = @_
+#                       hashref my $h = { @_ }
+#                       shift   my $x = shift
+#                       index   my $x = $_[N]
+#               names - the variables, with their sigils
+#               paren - true for the my (...) form
+#               index - N, for the index style
+# --------------------------------------------------
+sub _argument_unpacking {
+	my ($self, $code) = @_;
+
+	my $doc = $self->_ppi($code) or return [];
+
+	my @found;
+	for my $my (@{ $doc->find(sub { $_[1]->isa('PPI::Token::Word') && ($_[1]->content eq 'my') }) || [] }) {
+		my $target = $my->snext_sibling or next;
+		my $equals = $target->snext_sibling or next;
+		next unless($equals->isa('PPI::Token::Operator') && ($equals->content eq '='));
+		my $value = $equals->snext_sibling or next;
+
+		my $paren = $target->isa('PPI::Structure::List');
+		my @names = map { $_->content } $paren ? @{ $target->find('PPI::Token::Symbol') || [] } : ($target);
+		my $next = $value->snext_sibling;
+		my %op = (names => \@names, paren => $paren);
+
+		if($value->content eq '@_') {
+			# my ($x, $y) = @_[1, 2] names its arguments by index; any other
+			# slice, such as @_[1 .. $#_], is the rest of the list
+			if($next && ($next->content =~ /\A\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]\z/)) {
+				my @indexes = split /\s*,\s*/, $1;
+				next if _in_closure($my);
+				push @found, map { { names => [ $names[$_] ], style => 'index', index => $indexes[$_] } }
+					grep { defined($indexes[$_]) } 0 .. $#names;
+				next;
+			}
+			$op{style} = 'list';
+		} elsif($value->isa('PPI::Structure::Constructor') && ($value->content =~ /\A\{\s*\@_\s*\}\z/)) {
+			$op{style} = 'hashref';
+		} elsif(($value->content eq '$_') && $next && ($next->content =~ /\A\[\s*(\d+)\s*\]\z/)) {
+			@op{qw(style index)} = ('index', $1);
+		} elsif($value->isa('PPI::Token::Word') && ($value->content eq 'shift')) {
+			# shift, shift @_ and shift(@_) take an argument; shift @list does
+			# not, and shift->method uses up the invocant
+			my $from = $next ? $next->content : '';
+			next if($from eq '->');
+			next if(($from =~ /\A\(?\s*\@/) && ($from !~ /\A\(?\s*\@_\s*\)?\z/));
+			$op{style} = 'shift';
+		} else {
+			next;
+		}
+		push @found, \%op unless _in_closure($my);
+	}
+	return \@found;
+}
+
 # --------------------------------------------------
 # _slurpy_arguments
 #
@@ -7774,37 +7864,98 @@ sub _extract_error_constraints {
 #             or list: my ($self, $x, %args) = @_, my %args = @_, or
 #             my $args = { @_ }, with any scalars shifted off first.
 #
-# Entry:      $code - routine source with the comments removed.
+# Entry:      $code - routine source.
 #
 # Exit:       A hashref of positional (arrayref of the leading scalar names,
 #             in call order, without the invocant) and hash (the name of the
 #             hash, undef for a list), or undef when there is no slurpy.
-#
-# Notes:      Only the first unpacking counts: a later one belongs to a
-#             closure in the body.
 # --------------------------------------------------
 sub _slurpy_arguments {
-	my ($code) = @_;
+	my ($self, $code) = @_;
 
-	return undef unless $code =~ /\bmy\s*(?:\(([^)]*)\)\s*=\s*\@_|([\@%]\w+)\s*=\s*\@_|\$(\w+)\s*=\s*\{\s*\@_\s*\})/;
-	my ($declared, $hash) = ($1 // $2 // '', $3);
-	my $is_array_copy = defined($2) && ($2 =~ /\A\@/);	# my @args = @_
-	my $before = substr($code, 0, $-[0]);
-	return undef if $is_array_copy;
-	return undef unless(defined($hash) || ($declared =~ /[\@%]\w/));
-	# After a statement, "sub {" opens a closure, and this is its @_
-	return undef if $before =~ /;.*\bsub\s*\{/s;
+	my @positional;
+	for my $op (@{ $self->_argument_unpacking($code) }) {
+		next if($op->{style} eq 'index');
+		if($op->{style} eq 'shift') {
+			push @positional, $op->{names}[0];
+			next;
+		}
 
-	# shift, shift @_ and shift(@_) take an argument; shift @list does not
-	my @positional = ($before =~ /\bmy\s*\(?\s*\$(\w+)\s*\)?\s*=\s*shift\b(?!\s*\(?\s*\@(?!_\b))/g);
-	my ($leading) = split(/[\@%]/, $declared);
-	push @positional, (($leading // '') =~ /\$(\w+)/g);
+		my ($hash) = grep { /\A%/ } @{$op->{names}};
+		if($op->{style} eq 'hashref') {
+			$hash = $op->{names}[0];
+		} else {
+			# my @args = @_ only copies the arguments
+			return undef unless($hash || ($op->{paren} && grep { /\A\@/ } @{$op->{names}}));
+			for my $name (@{$op->{names}}) {
+				last unless($name =~ /\A\$/);
+				push @positional, $name;
+			}
+		}
+		return {
+			positional => [ grep { $_ !~ $INVOCANT_RE } map { substr($_, 1) } @positional ],
+			hash => defined($hash) ? substr($hash, 1) : undef,
+		};
+	}
+	return undef;
+}
 
-	($hash) = ($declared =~ /%(\w+)/) unless(defined($hash));
-	return {
-		positional => [ grep { $_ !~ $INVOCANT_RE } @positional ],
-		hash => $hash,
-	};
+# The literal keys in a hash subscript: {name}, {'name'}, {'a', 'b'} and
+# {qw(a b)}.  Empty when any part of the subscript is computed.
+sub _subscript_keys {
+	my ($subscript) = @_;
+
+	my @keys;
+	for my $token (grep { $_->significant } map { $_->isa('PPI::Node') ? $_->tokens : $_ } $subscript->children) {
+		if($token->isa('PPI::Token::QuoteLike::Words')) {
+			push @keys, $token->literal;
+		} elsif($token->isa('PPI::Token::Quote')) {
+			push @keys, $token->string;
+		} elsif($token->isa('PPI::Token::Word')) {
+			push @keys, $token->content;
+		} elsif($token->content ne ',') {
+			return ();
+		}
+	}
+	return grep { /\A\w+\z/ } @keys;
+}
+
+# --------------------------------------------------
+# _hash_keys_read
+#
+# Purpose:    List the literal keys a routine uses on one hash or hashref, in
+#             every spelling: $h{k}, $h->{k}, $$h{k}, @h{...}, @$h{...},
+#             @{$h}{...}, $h->@{...}, and "$h{k}" inside a string.
+#
+# Entry:      $code - routine source.
+#             $name - the variable's name, without a sigil.
+#
+# Exit:       The keys, in source order, with repeats.
+# --------------------------------------------------
+sub _hash_keys_read {
+	my ($self, $code, $name) = @_;
+
+	my $doc = $self->_ppi($code) or return ();
+
+	my @keys;
+	for my $element (@{ $doc->find(sub {
+		$_[1]->isa('PPI::Structure::Subscript') || $_[1]->isa('PPI::Token::Quote')
+			|| $_[1]->isa('PPI::Token::Regexp') || $_[1]->isa('PPI::Token::QuoteLike::Regexp')
+	}) || [] }) {
+		if($element->isa('PPI::Token')) {
+			# PPI does not parse what a string interpolates
+			next if($element->isa('PPI::Token::Quote::Single') || $element->isa('PPI::Token::Quote::Literal'));
+			push @keys, ($element->content =~ /\$\Q$name\E(?:->)?\{\s*['"]?(\w+)['"]?\s*\}/g);
+			next;
+		}
+		next unless($element->content =~ /\A\{/);
+
+		my $owner = $element->sprevious_sibling or next;
+		$owner = $owner->sprevious_sibling or next if($owner->isa('PPI::Token::Cast'));
+		$owner = $owner->sprevious_sibling or next if($owner->content eq '->');
+		push @keys, _subscript_keys($element) if($owner->content =~ /\A(?:[\$\@%]|\{\s*\$)\Q$name\E\s*\}?\z/);
+	}
+	return @keys;
 }
 
 # --------------------------------------------------
@@ -7826,12 +7977,12 @@ sub _slurpy_arguments {
 # Side effects: Logs detections to stdout when
 #               verbose is set.
 #
-# Notes:      Three traditional styles are
-#             supported: (1) my ($self, ...) = @_,
-#             (2) my $self = shift; my $x = shift,
-#             (3) my $x = $_[N]. $self and $class
-#             are always excluded from the returned
-#             parameters.
+# Notes:      The traditional styles are read with
+#             PPI: my ($self, ...) = @_,
+#             my $self = shift; my $x = shift,
+#             my $x = $_[N], and a hash of named
+#             arguments. The invocant is always
+#             excluded from the returned parameters.
 # --------------------------------------------------
 sub _extract_parameters_from_signature {
 	my ($self, $params, $code) = @_;
@@ -7858,23 +8009,24 @@ sub _extract_parameters_from_signature {
 		}
 	}
 
+	my @unpacking = @{ $self->_argument_unpacking($code) };
+
 	# Direct-index style: my $self = $_[0];  my $arg = $_[1]; ...
-	# Must be checked before Style 1 to avoid matching @_ inside closures
-	# defined in the body of a method that uses this style.
-	if($code =~ /my\s+\$(?:self|class)\s*=\s*\$_\[0\]/) {
+	my @indexed = grep { $_->{style} eq 'index' } @unpacking;
+	if(grep { ($_->{index} == 0) && ($_->{names}[0] =~ /\A\$(?:self|class)\z/) } @indexed) {
 		my $pos = 0;
-		while($code =~ /my\s+\$(\w+)\s*=\s*\$_\[(\d+)\]/g) {
-			my $name = $1;
+		for my $op (@indexed) {
+			my $name = substr($op->{names}[0], 1);
 			next if $name =~ $INVOCANT_RE;
 			$params->{$name} //= { _source => SOURCE_CODE, optional => 1, position => $pos++ };
-			$self->_log("  CODE: Found direct-index parameter '\$$name' at \$_[$2]");
+			$self->_log("  CODE: Found direct-index parameter '\$$name' at \$_[$op->{index}]");
 		}
 		return;
 	}
 
 	# Named arguments: my (%args) = @_, my ($self, %args) = @_, or
 	# my $args = { @_ };.  Keys are the hash elements read in the body.
-	my $unpacked = _slurpy_arguments($code);
+	my $unpacked = $self->_slurpy_arguments($code);
 	if($unpacked && defined($unpacked->{hash})) {
 		my $pos = 0;
 		for my $name (@{$unpacked->{positional}}) {
@@ -7883,19 +8035,7 @@ sub _extract_parameters_from_signature {
 			$pos++;
 		}
 
-		my $hash = quotemeta($unpacked->{hash});
-		my @keys = ($code =~ /\$$hash\s*(?:->)?\s*\{\s*['"]?(\w+)['"]?\s*\}/g);
-		# Hash slices read several named arguments at once: @a{qw(id results)},
-		# @a{'id', 'results'}, and the same on a reference (@$a{...}, @{$a}{...})
-		while($code =~ /\@(?:$hash|\$$hash|\{\s*\$$hash\s*\})\s*\{([^{}]+)\}/g) {
-			my $list = $1;
-			if($list =~ /\A\s*qw\s*[^\w\s](.*)[^\w\s]\s*\z/s) {
-				push @keys, split(' ', $1);
-			} else {
-				push @keys, ($list =~ /['"](\w+)['"]/g), ($list =~ /\A\s*(\w+)\s*\z/);
-			}
-		}
-		for my $key (@keys) {
+		for my $key ($self->_hash_keys_read($code, $unpacked->{hash})) {
 			next if $key =~ $INVOCANT_RE;
 			$params->{$key} //= { _source => SOURCE_CODE, optional => 1 };
 			$self->_log("  CODE: Found named argument '$key'");
@@ -7903,56 +8043,30 @@ sub _extract_parameters_from_signature {
 		return;
 	}
 
-	# Traditional Style 1: my ($self, $arg1, $arg2) = @_;
-	if ($code =~ /my\s*\(\s*([^)]+)\)\s*=\s*\@_/s) {
-		my $sig = $1;
+	# Traditional Style 1: my ($self, $arg1, $arg2) = @_;, with any
+	# arguments shifted off before it
+	my @shifted;
+	for my $op (@unpacking) {
+		push @shifted, $op->{names}[0] if($op->{style} eq 'shift');
+		next unless(($op->{style} eq 'list') && $op->{paren});
+
 		my $pos = 0;
-
-		while ($sig =~ /\$(\w+)/g) {
-			my $name = $1;
-
+		for my $name (map { substr($_, 1) } grep { /\A\$/ } @shifted, @{$op->{names}}) {
 			next if $name =~ $INVOCANT_RE;
-
-			$params->{$name} //= {
-				_source => SOURCE_CODE,
-				optional => 1,
-			};
-
-			$params->{$name}{position} = $pos unless exists $params->{$name}{position};
-
+			$params->{$name} //= { _source => SOURCE_CODE, optional => 1 };
+			$params->{$name}{position} //= $pos;
 			$pos++;
 		}
 		return;
-	} elsif ($code =~ /my\s+\$self\s*=\s*shift/) {
-		# Traditional Style 2: my $self = shift; my $arg1 = shift;
-		my @shifts;
-		while ($code =~ /my\s+\$(\w+)\s*=\s*shift/g) {
-			push @shifts, $1;
-		}
-		shift @shifts if @shifts && $shifts[0] =~ $INVOCANT_RE;
-		my $pos = 0;
-		foreach my $param (@shifts) {
-			$params->{$param} ||= { _source => SOURCE_CODE, optional => 1, position => $pos++ };
-		}
-		return;
 	}
 
-	# Traditional Style 3: Function parameters (no $self)
-	if ($code =~ /my\s*\(\s*([^)]+)\)\s*=\s*\@_/s) {
-		my $sig = $1;
-		my @param_names = $sig =~ /\$(\w+)/g;
+	# Traditional Style 2: my $self = shift; my $arg1 = shift;
+	if(grep { $_ eq '$self' } @shifted) {
+		my @names = map { substr($_, 1) } @shifted;
+		shift @names if $names[0] =~ $INVOCANT_RE;
 		my $pos = 0;
-		foreach my $param (@param_names) {
-			next if $param =~ $INVOCANT_RE;
+		foreach my $param (@names) {
 			$params->{$param} ||= { _source => SOURCE_CODE, optional => 1, position => $pos++ };
-		}
-	}
-
-	# De-duplicate
-	my %seen;
-	foreach my $param (keys %$params) {
-		if ($seen{$param}++) {
-			$self->_log("  WARNING: Duplicate parameter '$param' found");
 		}
 	}
 }
@@ -8501,7 +8615,8 @@ sub _merge_field_declarations {
 # Side effects: Logs detections to stdout when
 #               verbose is set.
 #
-# Notes:      Eight default patterns are tried.
+# Notes:      Assignments and // or || operators are
+#             read with PPI.
 #             Only parameters already present in
 #             $params are updated — this method
 #             does not add new parameters.
@@ -8512,113 +8627,56 @@ sub _merge_field_declarations {
 sub _extract_defaults_from_code {
 	my ($self, $params, $code, $method) = @_;
 
-	# Pattern 1: my $param = value;
-	while ($code =~ /my\s+\$(\w+)\s*=\s*([^;]+);/g) {
-		my ($param, $value) = ($1, $2);
-		next unless exists $params->{$param};
-		next if $value =~ /->/;	# deref/method call, not a default value
+	my $doc = $self->_ppi($code) or return;
 
-		$params->{$param}{_default} = $self->_clean_default_value($value, 1);
-		$params->{$param}{optional} = 1;
-		$self->_log("  CODE: $param has default: " . $self->_format_default($params->{$param}{_default}));
-	}
+	for my $operator (@{ $doc->find('PPI::Token::Operator') || [] }) {
+		my $op = $operator->content;
+		next unless $op =~ m{\A(?:=|//=?|\|\|=?)\z};
+		my $left = $operator->sprevious_sibling or next;
+		my $param;
 
-	# Pattern 2: $param = value unless defined $param;
-	while ($code =~ /\$(\w+)\s*=\s*([^;]+?)\s+unless\s+(?:defined\s+)?\$\1/g) {
-		my ($param, $value) = ($1, $2);
-		next unless exists $params->{$param};
+		if($left->isa('PPI::Structure::Subscript')) {
+			# $args{timeout} // 15 and $args{timeout} //= 15, but not
+			# $self->{timeout} // 15, a default for the object's state, nor
+			# an alternative inside a condition
+			next if(($op eq '=') || _is_tested($operator));
+			($param) = _subscript_keys($left);
+			next unless(defined($param) && exists($params->{$param}));
+			next if exists $params->{$param}{_default};
+			my $owner = $left->sprevious_sibling or next;
+			$owner = $owner->sprevious_sibling or next if($owner->content eq '->');
+			next unless($owner->isa('PPI::Token::Symbol') && ($owner->content ne '$self'));
+			$self->_record_default($params, $param, _operand_text($operator), 'named');
+			next;
+		}
 
-		$params->{$param}{_default} = $self->_clean_default_value($value, 1);
-		$params->{$param}{optional} = 1;
-		$self->_log("  CODE: $param has default (unless): " . $self->_format_default($params->{$param}{_default}));
-	}
+		next unless($left->isa('PPI::Token::Symbol') && ($op =~ /=/));
+		($param) = $left->content =~ /\A\$(\w+)\z/ or next;
+		my $value = _operand_text($operator);
+		next unless length($value);
 
-	# Pattern 3: $param = value unless $param;
-	while ($code =~ /\$(\w+)\s*=\s*([^;]+?)\s+unless\s+\$\1/g) {
-		my ($param, $value) = ($1, $2);
-		next unless exists $params->{$param};
-
-		$params->{$param}{_default} = $self->_clean_default_value($value, 1);
-		$params->{$param}{optional} = 1;
-		$self->_log("  CODE: $param has default (unless): " . $self->_format_default($params->{$param}{_default}));
-	}
-
-	# Pattern 4: $param = $param || 'default';
-	while ($code =~ /\$(\w+)\s*=\s*\$\1\s*\|\|\s*([^;]+);/g) {
-		my ($param, $value) = ($1, $2);
-		next unless exists $params->{$param};
-
-		$params->{$param}{_default} = $self->_clean_default_value($value, 1);
-		$params->{$param}{optional} = 1;
-		$self->_log("  CODE: $param has default (||): " . $self->_format_default($params->{$param}{_default}));
-	}
-
-	# Pattern 5: $param ||= 'default';
-	while ($code =~ /\$(\w+)\s*\|\|=\s*([^;]+);/g) {
-		my ($param, $value) = ($1, $2);
+		# $param = defined $param ? $param : 'default' names a parameter by
+		# itself; the other forms only describe one already found
+		if(($op eq '=') && ($value =~ /\Adefined\s*\(?\s*\$\Q$param\E\s*\)?\s*\?\s*\$\Q$param\E\s*:\s*(.+)\z/s)) {
+			$params->{$param} ||= {};
+			$self->_record_default($params, $param, $1, 'ternary');
+			next;
+		}
 		next unless exists $params->{$param};
 
-		$params->{$param}{_default} = $self->_clean_default_value($value, 1);
-		$params->{$param}{optional} = 1;
-		$self->_log("  CODE: $param has default (||=): " . $self->_format_default($params->{$param}{_default}));
-	}
-
-	# Pattern 6: $param //= 'default';
-	while ($code =~ /\$(\w+)\s*\/\/=\s*([^;]+);/g) {
-		my ($param, $value) = ($1, $2);
-		next unless exists $params->{$param};  # Using -> because $params is a reference
-
-		$params->{$param}{_default} = $self->_clean_default_value($value, 1);
-
-		$params->{$param}{optional} = 1;
-		$self->_log("  CODE: $param has default (//=): " . $self->_format_default($params->{$param}{_default}));
-	}
-
-	# Pattern 7: $param = defined $param ? $param : 'default';
-	while ($code =~ /\$(\w+)\s*=\s*defined\s+\$\1\s*\?\s*\$\1\s*:\s*([^;]+);/g) {
-		my ($param, $value) = ($1, $2);
-
-		# Create param entry if it doesn't exist
-		$params->{$param} ||= {};
-
-		my $cleaned = $self->_clean_default_value($value, 1);
-
-		$params->{$param}{_default} = $cleaned;
-		$params->{$param}{optional} = 1;
-		$self->_log("  CODE: $param has default (ternary): " . $self->_format_default($params->{$param}{_default}));
-	}
-
-	# Pattern 8: $param = $args{param} || 'default';
-	while ($code =~ /\$(\w+)\s*=\s*\$args\{['"]?\w+['"]?\}\s*\|\|\s*([^;]+);/g) {
-		my ($param, $value) = ($1, $2);
-		next unless exists $params->{$param};
-
-		$params->{$param}{_default} = $self->_clean_default_value($value, 1);
-		$params->{$param}{optional} = 1;
-		$self->_log("  CODE: $param has default (from args): " . $self->_format_default($params->{$param}{_default}));
-	}
-
-	# Named argument defaults: $args{'timeout'} // 15, but not
-	# $self->{timeout} // 15, which is a default for the object's state
-	while ($code =~ /\$(?!self\b)\w+\s*(?:->)?\s*\{\s*['"]?(\w+)['"]?\s*\}\s*(?:\/\/|\|\|)\s*([^;,\)\}\n]+)/g) {
-		my ($param, $value) = ($1, $2);
-		next unless exists $params->{$param};
-		next if exists $params->{$param}{_default};
-
-		$params->{$param}{_default} = $self->_clean_default_value($value, 1);
-		$params->{$param}{optional} = 1;
-		$self->_log("  CODE: $param has default (named): " . $self->_format_default($params->{$param}{_default}));
-	}
-
-	# Pattern for non-empty hashref
-	while ($code =~ /\$(\w+)\s*\|\|=\s*\{[^}]+\}/gs) {
-		my $param = $1;
-		next unless exists $params->{$param};
-
-		# Return empty hashref as placeholder (can't evaluate complex hashrefs)
-		$params->{$param}{_default} = {};
-		$params->{$param}{optional} = 1;
-		$self->_log("  CODE: $param has hashref default (||=)");
+		if($op ne '=') {
+			$self->_record_default($params, $param, $value, $op);
+		} elsif($value =~ /\A\$(?:\Q$param\E|args\{\s*['"]?\w+['"]?\s*\})\s*(?:\|\||\/\/)\s*(.+)\z/s) {
+			$self->_record_default($params, $param, $1, '||');
+		} elsif(_postfix_condition($operator, 'unless') =~ /\A\(?\s*(?:defined\b\s*\(?\s*)?\$\Q$param\E\b/) {
+			$self->_record_default($params, $param, $value, 'unless');
+		} elsif(($left->sprevious_sibling // '') eq 'my') {
+			# my $x = shift and my $x = $args{x} fetch the argument; only a
+			# literal or an alternative gives it a default
+			next if $value =~ /->/;
+			next unless($value =~ m{\A(?:['"\d+\[\{-]|q[qw]?\b|undef\b)|//|\|\|});
+			$self->_record_default($params, $param, $value, 'my');
+		}
 	}
 
 	# Fallback: extract parameters from classic Perl body styles
@@ -8627,44 +8685,85 @@ sub _extract_defaults_from_code {
 	# whose empty %params would otherwise trigger this fallback and pick up
 	# my (...) = @_ from inner closures as if they were method params.
 	# TODO:  On constructors, use $class to help to determine the output type
-	if (!keys %{$params} && $code !~ /my\s+\$(?:self|class|pkg|proto|klass)\s*=\s*\$_\[0\]/) {
-		my $position = 0;
+	return if keys %{$params};
+	my @unpacking = @{ $self->_argument_unpacking($code) };
+	return if(grep { ($_->{style} eq 'index') && ($_->{index} == 0) && (substr($_->{names}[0], 1) =~ $INVOCANT_RE) } @unpacking);
 
-		# Style 1: my ($a, $b) = @_;
-		while ($code =~ /my\s*\(\s*([^)]+)\s*\)\s*=\s*\@_/g) {
-			my @vars = $1 =~ /\$(\w+)/g;
-			foreach my $var (@vars) {
-				if(($position == 0) && ($var =~ $INVOCANT_RE)) {
-					# Invocant — skip it
-					delete $params->{$var};
-				} else {
-					$params->{$var} ||= { position => $position++ };
-					$self->_log("  CODE: $var extracted from \@_ list assignment");
-				}
-			}
-		}
-
-		# Style 2: my $x = shift;
-		while ($code =~ /my\s+\$(\w+)\s*=\s*shift\b/g) {
-			my $var = $1;
-			if(($position == 0) && ($var =~ $INVOCANT_RE)) {
-				# Invocant — skip it
-				delete $params->{$var};
-			} else {
+	my $position = 0;
+	for my $style (qw(list shift)) {
+		for my $op (grep { $_->{style} eq $style } @unpacking) {
+			next if(($style eq 'list') && !$op->{paren});
+			for my $var (map { substr($_, 1) } grep { /\A\$/ } @{$op->{names}}) {
+				next if(($position == 0) && ($var =~ $INVOCANT_RE));
 				$params->{$var} ||= { position => $position++ };
-				$self->_log("  CODE: $var is extracted from shift");
-			}
-		}
-
-		# Style 3: my $x = $_[0];
-		while ($code =~ /my\s+\$(\w+)\s*=\s*\$_\[(\d+)\]/g) {
-			my ($var, $index) = ($1, $2);
-			if(($index > 0) || ($var !~ $INVOCANT_RE)) {
-				$params->{$var} ||= { position => $index };
-				$self->_log("  CODE: $var is extracted from \$_\[$index\]");
+				$self->_log("  CODE: $var is extracted from \@_ ($style)");
 			}
 		}
 	}
+	for my $op (grep { $_->{style} eq 'index' } @unpacking) {
+		my $var = substr($op->{names}[0], 1);
+		$params->{$var} ||= { position => $op->{index} };
+		$self->_log("  CODE: $var is extracted from \$_\[$op->{index}\]");
+	}
+}
+
+# Store a parameter's default, which makes it optional.
+sub _record_default {
+	my ($self, $params, $param, $value, $how) = @_;
+
+	# A hashref with contents cannot be evaluated; {} stands in for it
+	$params->{$param}{_default} = ($value =~ /\A\{/) ? {} : $self->_clean_default_value($value, 1);
+	$params->{$param}{optional} = 1;
+	$self->_log("  CODE: $param has default ($how): " . $self->_format_default($params->{$param}{_default}));
+}
+
+# The source text of an operator's right-hand side: up to the end of the
+# statement, a postfix modifier or low-precedence operator and, unless the
+# operator assigns, the next comma or ternary.
+sub _operand_text {
+	my ($operator) = @_;
+
+	my $assigns = ($operator->content =~ /=\z/);
+	my $text = '';
+	for(my $next = $operator->next_sibling; $next; $next = $next->next_sibling) {
+		my $content = $next->content;
+		last if($next->isa('PPI::Token::Structure') && ($content eq ';'));
+		last if($next->isa('PPI::Token::Word') && ($content =~ /\A(?:if|unless|while|until|for|foreach)\z/));
+		last if($next->isa('PPI::Token::Operator') && ($content =~ /\A(?:and|or|xor)\z/));
+		last if($next->isa('PPI::Token::Operator') && !$assigns && ($content =~ /\A(?:,|=>|\?|:)\z/));
+		$text .= $content;
+	}
+	return $text =~ s/\A\s+|\s+\z//gr;
+}
+
+# The source text after a postfix modifier (if, unless, ...) in the statement
+# an element belongs to, or '' when there is none.
+sub _postfix_condition {
+	my ($element, $modifier) = @_;
+
+	while($element = $element->snext_sibling) {
+		next unless($element->isa('PPI::Token::Word') && ($element->content eq $modifier));
+		my $text = '';
+		while(($element = $element->next_sibling) && ($element->content ne ';')) {
+			$text .= $element->content;
+		}
+		return $text =~ s/\A\s+|\s+\z//gr;
+	}
+	return '';
+}
+
+# True when an element is part of a condition: if(...), or ... if ...;
+sub _is_tested {
+	my ($element) = @_;
+
+	for(my $node = $element; $node && !$node->isa('PPI::Structure::Block'); $node = $node->parent) {
+		return 1 if $node->isa('PPI::Structure::Condition');
+		next if $node->isa('PPI::Document');
+		for(my $before = $node->sprevious_sibling; $before; $before = $before->sprevious_sibling) {
+			return 1 if($before->isa('PPI::Token::Word') && ($before->content =~ /\A(?:if|unless|while|until)\z/));
+		}
+	}
+	return 0;
 }
 
 # --------------------------------------------------
@@ -8818,20 +8917,19 @@ sub _module_constants {
 		return \%c;
 	}
 
-	my $src = $doc->serialize();
+	# Readonly my $CONST => numeric_value; and use constant CONST => numeric_value;
+	for my $arrow (@{ $doc->find(sub { $_[1]->isa('PPI::Token::Operator') && ($_[1]->content eq '=>') }) || [] }) {
+		my $name = $arrow->sprevious_sibling or next;
+		my $statement = $arrow->statement;
+		next unless $statement->schild(0)->content =~ /\A(?:Readonly(?:::Scalar)?|use)\z/;
+		next if(($statement->schild(0)->content eq 'use') && ($statement->schild(1)->content ne 'constant'));
 
-	# Readonly my $CONST => numeric_value;
-	while ($src =~ /Readonly\s+(?:my|our)\s+\$(\w+)\s*=>\s*([+-]?\d+(?:\.\d+)?)/g) {
-		$c{$1} = $2;
+		# Only a whole literal: 60 in 60 * 24 is not the constant's value
+		my $value = _operand_text($arrow) =~ s/(?<=\d)_(?=\d)//gr;
+		$c{$name->content =~ s/\A\$//r} = $value if $value =~ /\A[+-]?\d+(?:\.\d+)?\z/;
 	}
 
-	# use constant CONST => numeric_value;
-	while ($src =~ /use\s+constant\s+(\w+)\s*=>\s*([+-]?\d+(?:\.\d+)?)/g) {
-		$c{$1} = $2;
-	}
-
-	$self->{_constants} = \%c;
-	return \%c;
+	return $self->{_constants} = \%c;
 }
 
 # Split on the commas that are not inside brackets.
@@ -8852,6 +8950,16 @@ sub _split_top_level {
 	return @items;
 }
 
+# True when an element is inside a named routine.
+sub _in_routine {
+	my ($element) = @_;
+
+	while($element = $element->parent) {
+		return 1 if($element->isa('PPI::Statement::Sub') && !$element->isa('PPI::Statement::Scheduled'));
+	}
+	return 0;
+}
+
 # The keys of a module-level hash constant, from a qw() list or a hash
 # constructor, e.g. Readonly my %OPS => (gt => sub {...}, ...).  Returns an
 # arrayref, or undef when there is no such hash; the answer is cached.
@@ -8864,21 +8972,44 @@ sub _module_hash_keys {
 	return $cache->{$name} if exists($cache->{$name});
 
 	my @keys;
-	if(my $doc = $self->{_document}) {
-		# A SYNOPSIS or a comment can quote a hash of the same name
-		my $src = join '', map { $_->content } grep {
-			!$_->isa('PPI::Token::Comment') && !$_->isa('PPI::Token::Pod')
-		} $doc->tokens;
+	my $doc = $self->{_document};
+	for my $symbol (@{ ($doc && $doc->find(sub {
+		$_[1]->isa('PPI::Token::Symbol') && ($_[1]->content eq "%$name")
+	})) || [] }) {
+		# Declared, at module level, with a value
+		next unless(($symbol->sprevious_sibling // '') =~ /\A(?:my|our)\z/);
+		my $assigns = $symbol->snext_sibling or next;
+		next unless($assigns->content =~ /\A=>?\z/);
+		next if _in_routine($symbol);
 
-		my $declaration = qr/\b(?:my|our)\s+%\Q$name\E\s*=>?\s*/;
-		if($src =~ /$declaration\(?\s*(map\s*\{[^}]*\}\s*)?qw\s*[\(\[\{]([^\)\]\}]+)[\)\]\}]/) {
-			my $words_are_keys = defined($1);
-			my @words = split ' ', $2;
-			# Without a map the words are key, value pairs
-			@keys = $words_are_keys ? @words : @words[grep { !($_ % 2) } 0 .. $#words];
-		} elsif($src =~ /$declaration(\((?:[^()]++|(?1))*\))/) {
-			@keys = map { /^\s*(['"]?)([A-Za-z_]\w*)\1\s*=>/ ? $2 : () } _split_top_level(substr($1, 1, -1));
+		my $value = $assigns->snext_sibling or next;
+		my @parts = ($value, $value->snext_sibling, $value->snext_sibling ? $value->snext_sibling->snext_sibling : ());
+		if($value->isa('PPI::Structure::List')) {
+			my $inside = $value->schild(0) or next;
+			@parts = $inside->schildren;
 		}
+
+		if($parts[0]->content eq 'map') {
+			# map { $_ => 1 } qw(a b): every word is a key
+			my ($words) = grep { $_ && $_->isa('PPI::Token::QuoteLike::Words') } @parts;
+			@keys = $words->literal if $words;
+		} else {
+			# key, value, key, value, whatever the mix of , => and qw()
+			my @items = ([]);
+			for my $part (grep { $_ && ($_->content ne ';') } @parts) {
+				if($part->isa('PPI::Token::QuoteLike::Words')) {
+					pop @items unless @{$items[-1]};
+					push @items, map { [ $_ ] } $part->literal;
+				} elsif($part->isa('PPI::Token::Operator') && ($part->content =~ /\A(?:,|=>)\z/)) {
+					push @items, [];
+				} else {
+					push @{$items[-1]}, $part->isa('PPI::Token::Quote') ? $part->string : $part->content;
+				}
+			}
+			@keys = map { $items[$_][0] } grep { !($_ % 2) && (@{$items[$_]} == 1) } 0 .. $#items;
+			@keys = grep { /\A\w+\z/ } @keys;
+		}
+		last if @keys;
 	}
 
 	my %seen;
@@ -9051,15 +9182,17 @@ sub _analyze_parameter_validation {
 	my $access = qr/(?:\$$param\b|\$\w+\s*(?:->)?\s*\{\s*['"]?$param['"]?\s*\})/;
 
 	# Die/croak if not defined
-	# (but "unless $x || $y" needs neither of them in particular)
-	if ($code =~ /(?:die|croak|confess)\s+[^;]*unless\s+(?:defined\s+)?$access(?![^;]*(?:\|\||\bor\b))/s) {
+	# (unless $x =~ /.../ checks the value, so an argument that has a default
+	# can still be left out)
+	my $presence = qr/\A(?:defined\s+)?$access/;
+	if($self->_has_required_guard($code, exists($p->{_default}) ? qr/$presence\s*(?:\z|&&|and\b)/ : $presence)) {
 		$is_required = 1;
 	}
 
 	# A routine that refuses an empty value ("croak ... unless defined $x &&
 	# length $x") does not accept one, so the harness's empty-string case is
 	# an error rather than a survival case.
-	if($code =~ /(?:croak|die|confess)\b[^;]*\bunless\b[^;]*?(?:length\s*\(?\s*$access|defined\s+$access\b[^;]*?\blength\b)/s) {
+	if(grep { $_->[0] =~ /length\s*\(?\s*$access|defined\s+$access.*?\blength\b/s } $self->_guard_conditions($code)) {
 		$is_required = 1;
 		$p->{_not_empty} = 1;
 		$self->_log("  CODE: $param must not be empty (the code rejects it)");
@@ -9123,25 +9256,42 @@ sub _analyze_parameter_validation {
 }
 
 # --------------------------------------------------
-# _has_required_guard
+# _guard_conditions
 #
-# Purpose:    Tell whether a routine dies unless a condition holds.
+# Purpose:    List what a routine insists on: the condition of every
+#             croak, die or confess ... unless condition.
 #
-# Entry:      $code    - routine source.
-#             $pattern - regex for the test of one argument.
+# Entry:      $code - routine source.
 #
-# Exit:       True when a croak/die/confess ... unless condition contains the
-#             test.  A condition with an alternative (unless defined($a) ||
-#             defined($b)) requires neither argument, so it does not count.
+# Exit:       A list of [ condition text, alternative ] pairs.  Alternative is
+#             true for a condition such as defined($a) || defined($b), which
+#             requires neither argument by itself.
 # --------------------------------------------------
-sub _has_required_guard {
-	my ($code, $pattern) = @_;
+sub _guard_conditions {
+	my ($self, $code) = @_;
 
-	while($code =~ /\b(?:croak|die|confess)\b[^;]*?\bunless\b([^;]*)/g) {
-		my $condition = $1;
-		return 1 if(($condition !~ /\|\||\bor\b/) && ($condition =~ $pattern));
+	my $doc = $self->_ppi($code) or return ();
+
+	my @conditions;
+	for my $word (@{ $doc->find(sub {
+		$_[1]->isa('PPI::Token::Word') && ($_[1]->content =~ /(?:\A|::)(?:croak|die|confess)\z/)
+	}) || [] }) {
+		my $condition = _postfix_condition($word, 'unless');
+		next unless length($condition);
+		my $parsed = $self->_ppi($condition);
+		my $alternative = $parsed && $parsed->find_any(sub {
+			$_[1]->isa('PPI::Token::Operator') && ($_[1]->content =~ m{\A(?:\|\||//|or)\z})
+		});
+		push @conditions, [ $condition, $alternative ? 1 : 0 ];
 	}
-	return 0;
+	return @conditions;
+}
+
+# True when a routine dies unless an expression matching the pattern holds.
+sub _has_required_guard {
+	my ($self, $code, $pattern) = @_;
+
+	return (grep { !$_->[1] && ($_->[0] =~ $pattern) } $self->_guard_conditions($code)) ? 1 : 0;
 }
 
 # --------------------------------------------------
@@ -9457,6 +9607,12 @@ sub _determine_optional_status {
 	# Explicit POD declaration wins
 	if (defined $pod_optional) {
 		$merged_param->{optional} = $pod_optional;
+	}
+	# A formal input spec follows Params::Validate::Strict, where an argument
+	# is required unless the spec says otherwise.  Reading it from a hash does
+	# not make it optional; a default in the code does.
+	elsif($pod_param && (($pod_param->{_source} // '') eq SOURCE_INPUT_SPEC)) {
+		$merged_param->{optional} = ($code_param && exists($code_param->{_default})) ? 1 : 0;
 	}
 	# Code validation evidence
 	elsif (defined $code_optional) {
@@ -11005,6 +11161,9 @@ sub _spec_optionality
 
 	return $1 + 0 if($own =~ /\boptional\s*=>\s*(0|1)/i);
 	return 1 - $1 if($own =~ /\brequired\s*=>\s*(0|1)/i);
+	# optional => sub { ... } depends on the call, and Params::Validate::Strict
+	# treats a nullable argument as optional
+	return 1 if($own =~ /\boptional\s*=>|\bnullable\s*=>\s*1/i);
 	return undef;
 }
 
@@ -11920,9 +12079,10 @@ sub _detect_constructor_requirements {
 	my $body = $new_method->content;
 
 	# Look for parameter extraction patterns - handle both $self and $class
-	if ($body =~ /my\s*\(\s*\$(self|class)\s*,\s*(.+?)\)\s*=\s*\@_/s) {
-		my $params = $2;
-		my @param_names = $params =~ /\$(\w+)/g;
+	my @unpacking = @{ $self->_argument_unpacking(_strip_comments($body, $new_method)) };
+	my ($list) = grep { ($_->{style} eq 'list') && ($_->{names}[0] =~ /\A\$(?:self|class)\z/) } @unpacking;
+	if($list) {
+		my @param_names = map { substr($_, 1) } grep { /\A\$/ } @{$list->{names}}[1 .. $#{$list->{names}}];
 
 		if (@param_names) {
 			$requirements{parameters} = \@param_names;
@@ -11930,13 +12090,9 @@ sub _detect_constructor_requirements {
 		}
 	}
 
-	# Look for shift patterns
-	my @shift_params;
-	while ($body =~ /my\s+\$(\w+)\s*=\s*shift/g) {
-		push @shift_params, $1;
-	}
-	# Remove $self or $class if present
-	@shift_params = grep { $_ !~ $INVOCANT_RE } @shift_params;
+	# Look for shift patterns, without the invocant
+	my @shift_params = grep { $_ !~ $INVOCANT_RE }
+		map { substr($_->{names}[0], 1) } grep { $_->{style} eq 'shift' } @unpacking;
 
 	if (@shift_params) {
 		$requirements{parameters} = \@shift_params;

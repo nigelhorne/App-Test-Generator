@@ -72,6 +72,23 @@ Revision history for App-Test-Generator
 	  in a sentence is not taken as a constraint
 	- Member lists taken from a module-level hash ignore hashes of the same
 	  name in POD and comments
+	- Argument unpacking, hash keys, defaults, guard conditions and module
+	  constants are read with PPI instead of regular expressions, so strings,
+	  comments, heredocs and closures are no longer mistaken for the
+	  routine's own code, and `my ($x, $y) = @_[1, 2]` gives the arguments
+	  their own positions
+	- A formal Input spec entry that does not mention `optional` is required,
+	  as Params::Validate::Strict reads it, unless it is `nullable` or the
+	  code gives it a default
+	- `croak ... unless $x =~ /.../` after `$x = 'default' unless $x` does not
+	  make the argument required
+	- A formal Output spec is found after introductory prose, and its `type`
+	  key may be quoted or name `string|undef`.  The word "return" in a comment
+	  is not taken as a return statement.  This corrects CGI::Info's cookie
+	  and get_cookie (string, not number), messages (arrayref), is_robot and
+	  is_search_engine (boolean)
+	- dashboard.yml no longer lists IPC::System::Simple, Readonly and
+	  IPC::Run3 twice in its cpanm command
 	- A schema whose output is always `DIES` now overrides a per-case `OK`
 	  status, such as a BOM or other boundary probe.  This fixes the
 	  Database::Abstraction::Query->new harness that wrongly expected survival

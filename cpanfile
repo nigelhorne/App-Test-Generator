@@ -28,6 +28,7 @@ requires 'HTML::Entities';
 requires 'HTTP::Tiny';
 requires 'IPC::Open3';
 requires 'IPC::Run3';
+requires 'IPC::System::Simple';
 requires 'JSON::MaybeXS';
 requires 'JSON::PP';
 requires 'List::Util';
@@ -68,7 +69,6 @@ recommends 'Types::Common';
 on 'test' => sub {
 	requires 'Capture::Tiny';
 	requires 'File::Copy';
-	requires 'IPC::System::Simple';
 	requires 'Test::DescribeMe';
 	requires 'Test::Memory::Cycle';
 	requires 'Test::Mockingbird', '0.10';

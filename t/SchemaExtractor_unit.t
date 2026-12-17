@@ -3528,4 +3528,234 @@ END_PM
 	is($extractor->_module_hash_keys('absent'), undef, 'an unknown hash has no keys');
 };
 
+subtest 'code structure is read with PPI, not as text' => sub {
+	my $src = <<'END_PM';
+package Structure;
+
+use Carp qw(croak);
+use Readonly;
+
+Readonly my $MAX_LENGTH => 50_000;
+Readonly my $MINUTES => 60 * 24;
+use constant LIMIT => 12;
+
+sub semicolon {
+	my ($self, %args) = @_;
+	croak 'no name; give one' unless defined($args{name});
+	return 1;
+}
+
+sub assigned_default {
+	my ($self, %args) = @_;
+	$args{timeout} //= 15;
+	return $args{timeout};
+}
+
+sub condition {
+	my ($self, %args) = @_;
+	return 0 if $args{first} || $args{second};
+	return 1;
+}
+
+sub interpolated {
+	my ($self, %args) = @_;
+	return "$args{first}-$args{second}" . '$args{third}';
+}
+
+sub after_heredoc {
+	my $self = shift;
+	my $text = <<"EOT";
+Hello # not a comment
+EOT
+	my $name = shift;
+	my %opts = @_;
+	return $text . $name . $opts{suffix};
+}
+
+sub shift_then_list {
+	my $self = shift;
+	my $first = shift;
+	my ($second, $third) = @_;
+	return "$first$second$third";
+}
+
+sub indexed_slice {
+	my ($second, $third) = @_[1, 2];
+	return "$second$third";
+}
+
+sub guard_after_default {
+	my ($self, $name) = @_;
+	$name = 'COM' unless $name;
+	croak "bad name $name" unless $name =~ /^[A-Z]+$/;
+	return $name;
+}
+
+sub shift_other {
+	my $self = shift;
+	my $name = shift;
+	my @queue = (1, 2);
+	my $head = shift @queue;
+	return $name . $head;
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'Structure.pm');
+	my $extractor = App::Test::Generator::SchemaExtractor->new(input_file => $pm);
+	my $schemas = $extractor->extract_all(no_write => 1);
+
+	is($schemas->{semicolon}{input}{name}{optional}, 0, 'a semicolon in the message does not hide the guard');
+	is($schemas->{assigned_default}{input}{timeout}{_default}, 15, '$args{timeout} //= 15 is a default of 15');
+	ok(!exists $schemas->{condition}{input}{first}{_default}, 'an alternative in a condition is not a default');
+	is_deeply([sort keys %{$schemas->{interpolated}{input}}], [qw(first second)],
+		'keys are read from interpolating strings only');
+
+	my $input = $schemas->{after_heredoc}{input};
+	is_deeply([sort keys %{$input}], [qw(name suffix)], 'arguments after a heredoc are read');
+	is($input->{name}{position}, 0, 'with their position');
+
+	$input = $schemas->{shift_then_list}{input};
+	is_deeply({ map { $_ => $input->{$_}{position} } keys %{$input} }, { first => 0, second => 1, third => 2 },
+		'arguments shifted before a list keep their place');
+	$input = $schemas->{indexed_slice}{input};
+	is_deeply({ map { $_ => $input->{$_}{position} } keys %{$input} }, { second => 1, third => 2 },
+		'a slice of @_ gives the arguments their own positions');
+	is($schemas->{guard_after_default}{input}{name}{optional}, 1, 'a check after a default does not make it required');
+	ok(!exists $schemas->{after_heredoc}{input}{name}{_default}, 'shift is not a default value');
+	is_deeply([sort keys %{$schemas->{shift_other}{input}}], [qw(name)], 'shift @queue does not take an argument');
+
+	is_deeply($extractor->_module_constants(), { MAX_LENGTH => 50000, LIMIT => 12 },
+		'constants keep their digits, and an expression is not read as its first number');
+};
+
+subtest 'an Output spec is found after prose, and comments are not returns' => sub {
+	my $tmp = tempdir(CLEANUP => 1);
+	my $pm = File::Spec->catfile($tmp, 'OutputSpec.pm');
+	open my $fh, '>', $pm or die $!;
+	print $fh <<'END_PM';
+package OutputSpec;
+
+=head2 quoted_key
+
+=head4 Output
+
+Not found: C<undef>
+
+Found:
+
+  {
+    'type' => 'string',
+    'min' => 1
+  }
+
+=cut
+
+sub quoted_key {
+	my $self = shift;
+	return $self->{jar};
+}
+
+=head2 or_undef
+
+=head4 Output
+
+The directory, or undef.
+
+  { type => 'string|undef' }
+
+=cut
+
+sub or_undef {
+	my $self = shift;
+	return $self->{dir};
+}
+
+=head2 flag
+
+=head4 Output
+
+    # Return::Set schema
+    {
+        type => SCALAR,
+        values => [ 0, 1 ],
+    }
+
+=cut
+
+sub flag {
+	my $self = shift;
+	return $self->{flag};
+}
+
+=head2 example
+
+=head4 Output
+
+    returns: CodeRef; yields a list of records, each
+             { args => [ @args ], future => $returned }
+
+=cut
+
+sub example {
+	my $self = shift;
+	return sub { $self };
+}
+
+sub commented {
+	my $self = shift;
+	# split would otherwise return a single-element list
+	return $self->{jar};
+}
+
+1;
+END_PM
+	close $fh;
+
+	my $schemas = App::Test::Generator::SchemaExtractor->new(
+		input_file => $pm, output_dir => $tmp
+	)->extract_all(no_write => 1);
+
+	is($schemas->{quoted_key}{output}{type}, 'string', 'a quoted type key after prose');
+	is($schemas->{or_undef}{output}{type}, 'string', 'string|undef is a string');
+	is($schemas->{flag}{output}{type}, 'boolean', 'a scalar that is 0 or 1 is a boolean');
+	isnt($schemas->{example}{output}{type} // '', 'hashref', 'an example record in prose is not a spec');
+	isnt($schemas->{commented}{output}{type} // '', 'number', 'the word return in a comment is not a return statement');
+};
+
+subtest 'a formal spec entry is required unless it says otherwise' => sub {
+	my $src = <<'END_PM';
+package FormalSpec;
+
+=head2 run
+
+=head4 Input
+
+  {
+    plain => { type => 'string' },
+    flagged => { type => 'string', optional => 1 },
+    nullable => { type => 'string', nullable => 1 },
+    depends => { type => 'string', optional => sub { 1 } },
+    defaulted => { type => 'string' },
+  }
+
+=cut
+
+sub run {
+	my ($self, %args) = @_;
+	my $defaulted = $args{defaulted} // 'x';
+	return "$args{plain}$args{flagged}$args{nullable}$args{depends}$defaulted";
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'FormalSpec.pm');
+	my $input = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1)->{run}{input};
+	is_deeply({ map { $_ => $input->{$_}{optional} } keys %{$input} },
+		{ plain => 0, flagged => 1, nullable => 1, depends => 1, defaulted => 1 },
+		'as Params::Validate::Strict reads the same spec');
+};
+
 done_testing();

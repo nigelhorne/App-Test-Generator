@@ -1,4 +1,4 @@
-# commit: 37ccf8edbe48c223e3ca3672d44259a9fbb3ad21
+# commit: bc97561b24403847325e77eef0f91685e3248eb6
 ---
 as_string:
   config:
@@ -94,8 +94,7 @@ cookie:
   module: CGI::Info
   new: ~
   output:
-    _type_confidence: medium
-    type: number
+    type: string
 documentroot:
   config:
     close_stdin: 1
@@ -146,8 +145,7 @@ get_cookie:
   module: CGI::Info
   new: ~
   output:
-    _type_confidence: medium
-    type: number
+    type: string
 host_name:
   accessor:
     property: site
@@ -214,7 +212,7 @@ is_robot:
       type: string
       zero_on_error: 1
     _error_return: 'false'
-    type: integer
+    type: boolean
 is_search_engine:
   config:
     close_stdin: 1
@@ -232,7 +230,7 @@ is_search_engine:
       type: string
       zero_on_error: 1
     _error_return: 'false'
-    type: integer
+    type: boolean
 is_tablet:
   accessor:
     property: is_tablet
@@ -291,7 +289,7 @@ messages:
   module: CGI::Info
   new: ~
   output:
-    type: string
+    type: arrayref
 messages_as_string:
   config:
     close_stdin: 1
@@ -629,7 +627,6 @@ status:
   module: CGI::Info
   new: ~
   output:
-    _type_confidence: low
     type: integer
 tmpdir:
   config:

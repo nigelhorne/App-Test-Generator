@@ -154,7 +154,7 @@ provenance:
       type: scalar
     _scalar_context:
       type: hashref
-    type: string
+    type: arrayref
 reverse_geocode:
   config:
     close_stdin: 1
@@ -173,7 +173,7 @@ reverse_geocode:
   module: Geo::Coder::Free
   new: ~
   output:
-    type: hashref
+    type: object
 run:
   config:
     close_stdin: 1
@@ -192,7 +192,8 @@ run:
   invocant: class
   module: Geo::Coder::Free
   new: ~
-  output: {}
+  output:
+    type: boolean
 ua:
   config:
     close_stdin: 1
