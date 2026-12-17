@@ -1409,6 +1409,65 @@ END_PM
 		'an arrayref return is not turned into a list return');
 };
 
+subtest 'list returns are detected without return @{ ... }' => sub {
+	my $src = <<'END_PM';
+package ListReturnModule;
+
+=head2 domains
+
+Returns a list of domain names.
+
+=cut
+
+sub domains {
+	my ($self) = @_;
+	my @out = ('example.org');
+	return @out;
+}
+
+=head2 forgery_records
+
+Returns a list of hashrefs.
+
+=cut
+
+sub forgery_records {
+	my ($self) = @_;
+	return grep { $_->{bad} } @{ $self->{records} };
+}
+
+=head2 written_files
+
+Writes the files.
+
+=head3 API Specification
+
+=head4 Output
+
+    { type => 'arrayref', element_type => 'string' }   # returned as a list
+
+=cut
+
+sub written_files {
+	my ($self) = @_;
+	return $self->_write_files();
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src);
+	my $e = App::Test::Generator::SchemaExtractor->new(input_file => $pm);
+	my $schemas = $e->extract_all(no_write => 1);
+
+	is($schemas->{domains}{output}{type}, 'array',
+		'return @out with list POD is a list return');
+	is($schemas->{forgery_records}{output}{type}, 'array',
+		'return grep with list POD is a list return');
+	is($schemas->{written_files}{output}{type}, 'array',
+		'the # returned as a list note marks a list return');
+};
+
 # ==================================================================
 # Regression: a matches pattern must stay a data-file string.
 #

@@ -1,6 +1,6 @@
 Revision history for App-Test-Generator
 
-0.55	Tue Dec 15 05:09:35 PM EST 2026
+0.55
 	[Bug fixes]
 	- A file with a `package` and a `class` block is no longer treated as a
 	  multi-package file, and its methods keep their class and fields, when
@@ -52,6 +52,15 @@ Revision history for App-Test-Generator
 	- Generated harnesses no longer warn `unhandled schema keyword schema`
 	  for nested schemas
 	- t/golden/ham-dxcc-lookup.yml follows the required bare-row rule
+	- List-return detection now recognises `return @list`, `grep`, `map`,
+	  `sort`, `reverse`, `keys`, `values` and `split`, and a formal Output
+	  spec's `# returned as a list` note, so those routines are called in
+	  list context.  This fixes the Email::Abuse::Investigator t/all-fuzz.t
+	  failures for all_domains, form_contacts, unresolved_contacts, forgeries,
+	  unknown_senders, own_failures, abuse_groups, xarf, v3 and v4
+	- A schema whose output is always `DIES` now overrides a per-case `OK`
+	  status, such as a BOM or other boundary probe.  This fixes the
+	  Database::Abstraction::Query->new harness that wrongly expected survival
 	- This fixes the remaining Email::Abuse::Investigator t/all-fuzz.t
 	  failures with EXTENDED_TESTING=1
 

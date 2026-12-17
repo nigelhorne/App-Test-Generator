@@ -1644,9 +1644,16 @@ sub extract_all {
 			}
 		}
 
+		my $pod = $method->{pod} // '';
+		# A formal Output spec is sometimes written as an arrayref with a
+		# trailing '# returned as a list' note: the note says the values come
+		# back as a list, not an arrayref.
+		my $formal_output = ($pod =~ /=head4\s+Output\b(.*?)(?==head|\z)/si) ? $1 : '';
+		my $explicit_list = ($formal_output =~ /#\s*returned\s+as\s+a\s+list\b/i) ? 1 : 0;
+		my $body_returns_list = ($body =~ /\breturn\s+(?:@|grep\b|map\b|sort\b|reverse\b|keys\b|values\b|split\b)/);
 		if($body =~ /\bcroak\b[^;\n]*must be implemented by subclass/) {
 			$schema->{output}{_STATUS} = 'DIES';
-		} elsif(($body =~ /\breturn\s+@\{/) && (($method->{pod} // '') =~ /\b(?:a\s+)?list\s+of\b|\breturns?\s+a\s+list\b/i)) {
+		} elsif($explicit_list || ($body_returns_list && ($pod =~ /\b(?:a\s+)?list\s+of\b|\breturns?\s+(?:a\s+)?list\b/i))) {
 			# Called in scalar context a list return yields its count, so the
 			# harness has to capture the list.  Only when the POD says the
 			# routine returns a list, not an arrayref.
