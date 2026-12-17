@@ -2099,10 +2099,9 @@ END_PM
 		'the validator gives the constructor its object parameter');
 	ok(!exists($schemas->{new}{accessor}),
 		'a constructor that stores one field is not read as an accessor');
-	like($schemas->{new}{skip} // '', qr/live 'cache' object/,
-		'a constructor needing an unmockable object is reported as skipped');
-	is($schemas->{level_of}{new}, 'Stateful',
-		'its instance methods are left unbuildable rather than failed');
+	ok(!$schemas->{new}{skip}, 'an optional object does not stop the constructor being tested');
+	ok($schemas->{new}{input}{cache}{_omit}, 'the harness is told not to pass it');
+	isnt($schemas->{level_of}{new} // '', 'Stateful', 'and its instance methods can be tested');
 
 	like($schemas->{ranks}{skip} // '', qr/hashref in the shape/,
 		'a hashref whose POD states its shape is a precondition');
@@ -3722,6 +3721,114 @@ END_PM
 	is($schemas->{flag}{output}{type}, 'boolean', 'a scalar that is 0 or 1 is a boolean');
 	isnt($schemas->{example}{output}{type} // '', 'hashref', 'an example record in prose is not a spec');
 	isnt($schemas->{commented}{output}{type} // '', 'number', 'the word return in a comment is not a return statement');
+};
+
+subtest 'a nested schema describes the contents of its argument' => sub {
+	my $tmp = tempdir(CLEANUP => 1);
+	my $pm = File::Spec->catfile($tmp, 'NestedSpec.pm');
+	open my $fh, '>', $pm or die $!;
+	print $fh <<'END_PM';
+package NestedSpec;
+
+=head2 named
+
+=head4 Input
+
+  {
+    limits => {
+      type => 'hashref',
+      optional => 1,
+      schema => {
+        depth => { type => 'integer', min => -1, optional => 1 },
+        mode => { type => 'string', enum => ['fast', 'slow'] },
+      }
+    },
+    rows => { type => 'arrayref', schema => { type => 'integer', max => 9 } },
+    last => { type => 'string' },
+    'lat' => { 'type' => 'number', 'min' => -90, 'max' => 90, 'optional' => 1 },
+  }
+
+=cut
+
+sub named {
+	my ($self, %args) = @_;
+	return "$args{limits}$args{rows}$args{last}$args{lat}";
+}
+
+=head2 one_line
+
+=head4 Input
+
+  { limits => { schema => { depth => { type => 'integer' } }, type => 'hashref' }, last => { type => 'string' } }
+
+=cut
+
+sub one_line {
+	my ($self, %args) = @_;
+	return "$args{limits}$args{last}";
+}
+
+=head2 wrapped
+
+=head4 Input
+
+    schema => {
+        last  => { type => 'string', min => 1 },
+        'opts' => {
+            type => 'hashref',
+            optional => 1,
+        },
+    }
+
+=cut
+
+sub wrapped {
+	my ($self, %args) = @_;
+	return "$args{last}$args{opts}";
+}
+
+=head2 positional($limits, $last)
+
+=head4 Input
+
+  [ { type => 'hashref', schema => { depth => { type => 'integer' } } }, { type => 'string' } ]
+
+=cut
+
+sub positional {
+	my ($self, $limits, $last) = @_;
+	return "$limits$last";
+}
+
+1;
+END_PM
+	close $fh;
+
+	my $schemas = App::Test::Generator::SchemaExtractor->new(
+		input_file => $pm, output_dir => $tmp
+	)->extract_all(no_write => 1);
+
+	my $input = $schemas->{named}{input};
+	is_deeply([ sort keys %{$input} ], [qw(last lat limits rows)], 'nested keys are not arguments');
+	is($input->{limits}{type}, 'hashref', 'the argument keeps its own type');
+	is_deeply([ @{$input->{lat}}{qw(type min max optional)} ], ['number', -90, 90, 1], 'quoted keys and a negative bound are read');
+	ok(!exists $input->{limits}{min}, 'and does not take a nested bound');
+	is_deeply($input->{limits}{schema}, {
+		depth => { type => 'integer', min => -1, optional => 1 },
+		mode => { type => 'string', memberof => ['fast', 'slow'] },
+	}, 'a hashref has its keys described');
+	is_deeply($input->{rows}{schema}, { type => 'integer', max => 9 }, 'an arrayref has its elements described');
+	is($input->{rows}{type}, 'arrayref', 'and keeps its own type');
+
+	$input = $schemas->{wrapped}{input};
+	is_deeply([ map { "$_:$input->{$_}{type}" } sort keys %{$input} ], [qw(last:string opts:hashref)],
+		'a schema wrapper and an entry\'s own keys are not arguments');
+
+	for my $routine (qw(one_line positional)) {
+		$input = $schemas->{$routine}{input};
+		is_deeply([ map { "$_:$input->{$_}{type}" } sort keys %{$input} ], [qw(last:string limits:hashref)], "$routine: types");
+		is_deeply($input->{limits}{schema}, { depth => { type => 'integer' } }, "$routine: nested schema");
+	}
 };
 
 subtest 'a formal spec entry is required unless it says otherwise' => sub {

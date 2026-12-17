@@ -599,6 +599,10 @@ sub _random_array_for_spec
 	}
 
 	my $element = $spec->{schema};
+	# A list of specs describes a row such as [ label, value ] by position.
+	if(ref($element) eq 'ARRAY') {
+		return [ map { _random_value_for_spec($_) } @{$element} ];
+	}
 	# A schema that maps key names to element schemas describes a hash whose
 	# keys are fixed; _random_hash_for_spec() is the builder for that shape.
 	if((ref($element) eq 'HASH') && !exists($element->{type})) {
@@ -1130,7 +1134,7 @@ sub fuzz_inputs
 				}
 				foreach my $field(keys %{$spec}) {
 					next if($field =~ /^_/);	# Ignore comments
-					if(!grep({ $_ eq $field } ('type', 'min', 'max', 'sample_max', 'optional', 'matches', 'can', 'memberof', 'position', 'named', 'isa'))) {
+					if(!grep({ $_ eq $field } ('type', 'min', 'max', 'sample_max', 'optional', 'matches', 'can', 'memberof', 'position', 'named', 'isa', 'schema'))) {
 						diag(__LINE__, ": TODO: handle schema keyword '$field'");
 					}
 				}
@@ -2915,6 +2919,8 @@ sub run_test
 			# Positional args, then the named options that follow them
 			# (`sub f { my ($x, %opts) = @_ }` is called f($x, key => value))
 			my @named;
+			my %passed = map { $_ => 1 } keys %{$input};
+			my $status = $case->{'_STATUS'} // $input->{'_STATUS'} // '';
 			foreach my $key (keys %{$input}) {
 				if(($key ne '_STATUS') && ($key ne '_NAME') && ($key ne '_LINE') && ($key ne '_PROPERTIES') && ($key ne '_DESCRIPTION')) {
 					if(exists($positions->{$key})) {
@@ -2924,6 +2930,15 @@ sub run_test
 					} else {
 						diag("Lost position number for $key");
 					}
+				}
+			}
+			# A signature's default replaces a missing argument, not an undef
+			# one, so an omitted argument before a given one needs a value.
+			if(!($config{'test_extra_argument'} // 1) && ($status ne 'DIES')) {
+				foreach my $key (keys %{$positions}) {
+					my $i = $positions->{$key};
+					next if(($i >= $#alist) || exists($passed{$key}) || (ref($input{$key}) ne 'HASH'));
+					$alist[$i] = _random_value_for_spec($input{$key}) if(($input{$key}{type} // '') ne 'object');
 				}
 			}
 			# Keep all slots up to the last defined position, preserving undef
@@ -3066,7 +3081,8 @@ sub run_test
 				# An extra argument should be ignored, except for getsetters, so only test if there's more than one arg.
 				# A named option hash is not positional: a stray bare value
 				# would become a hash key with an undef value instead.
-				if(scalar(@alist) > 1 && !$named_options) {
+				# A signature without a slurpy rejects it (test_extra_argument: 0).
+				if(scalar(@alist) > 1 && !$named_options && ($config{'test_extra_argument'} // 1)) {
 					push(@alist, 'foo');
 					_documented_lives_ok { [% position_code %] } sprintf($mess, 'survives (position test, with extra argument)');
 				}

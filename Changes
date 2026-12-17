@@ -87,6 +87,11 @@ Revision history for App-Test-Generator
 	  is not taken as a return statement.  This corrects CGI::Info's cookie
 	  and get_cookie (string, not number), messages (arrayref), is_robot and
 	  is_search_engine (boolean)
+	- A nested `schema => { ... }` in a formal Input spec describes the
+	  contents of its hashref or arrayref argument.  Its keys were read as
+	  arguments of the routine, and its type and bounds replaced those of the
+	  argument it belongs to.  Quoted keys (`'type' => ...`), negative bounds
+	  and a spec wrapped in `schema => { ... }` are read too
 	- dashboard.yml no longer lists IPC::System::Simple, Readonly and
 	  IPC::Run3 twice in its cpanm command
 	- A schema whose output is always `DIES` now overrides a per-case `OK`
@@ -94,6 +99,30 @@ Revision history for App-Test-Generator
 	  Database::Abstraction::Query->new harness that wrongly expected survival
 	- This fixes the remaining Email::Abuse::Investigator t/all-fuzz.t
 	  failures with EXTENDED_TESTING=1
+	- A constructor with an optional object that a fixture cannot provide,
+	  such as the cache of TimeZone::TimeZoneDB, is tested without it.
+	  It used to be skipped, and all its instance methods with it.  Only an
+	  argument documented or validated as optional counts
+	- A routine whose signature has no @rest or %options is no longer
+	  passed a surplus argument, which Perl rejects.  This is the new
+	  config key test_extra_argument, which can be set by hand
+	- A name found only in prose is no longer taken for an argument when the
+	  Input spec documents every argument of the signature
+	- A routine that reads its arguments with get_params('data', \@_) is
+	  called as f($data, \%options), not with a flat list of pairs
+	- "Each element of C<$data> is C<[ Str, Num ]>" in an Input section
+	  gives rows of that shape, and `schema` may be a list of types
+	- `@$x` makes the argument an arrayref, as `@{$x}` did, and
+	  `print $x;` no longer makes it a file handle
+	- `my $key = $args{key} or croak ...` makes the key required, and an
+	  empty string is not passed as a valid value for it
+	- Validator schemas are read with `minimum` and `maximum`, and with a
+	  pattern or number held in a file-level constant.  An argument that is
+	  documented but not in the validator's schema is not expected to be
+	  type checked
+	- A routine that always sends a request through a user agent, or reads an
+	  answer typed at STDIN, is reported as skipped.  So is one that calls
+	  LoadFile on an argument, or on each file of a list
 
 0.54	Wed Dec  9 03:16:41 PM EST 2026
 	[Enhancements]

@@ -60,7 +60,7 @@ Readonly my $DEFAULT_PROPERTY_TRIALS => 1000;
 Readonly my %VALID_CONFIG_KEYS => map { $_ => 1 } qw(
 	test_nuls test_undef test_empty test_non_ascii
 	dedup properties close_stdin test_security timeout regex_timeout
-	check_files check_fds check_accessors
+	check_files check_fds check_accessors test_extra_argument
 );
 
 # --------------------------------------------------
@@ -707,6 +707,12 @@ The first descriptor a call opens on a given file (or its first socket or
 pipe) is taken as a resource held on purpose, such as a log file an object
 opens on first use, and is not reported.  A later call that opens the same
 target again is.
+
+=item * C<test_extra_argument>, assert a routine called by position ignores a
+ surplus argument (default: 1)
+
+C<extract-schemas> sets it to 0 when the routine has a signature without a
+slurpy C<@rest> or C<%options>, because Perl itself rejects the call.
 
 =item * C<check_accessors>, assert an accessor leaves the object it was called
  on alone (default: 1)
@@ -1928,6 +1934,12 @@ sub generate
 		}
 	}
 
+	# An argument the extractor marked _omit is optional and cannot be generated
+	if(ref($schema->{input}) eq 'HASH') {
+		my $input = $schema->{input};
+		delete @{$input}{ grep { (ref($input->{$_}) eq 'HASH') && $input->{$_}{_omit} } keys %{$input} };
+	}
+
 	# Parse the schema file and load into our structures
 	my %input = %{_load_schema_section($schema, 'input', $schema_file)};
 	my %output = %{_load_schema_section($schema, 'output', $schema_file)};
@@ -2829,7 +2841,13 @@ sub _validate_element_spec {
 			unless _valid_nested_type($element);
 		return;
 	}
-	croak("schema for parameter '$param' must be a hash or a type name")
+	# A list of specs describes a row such as [ label, value ] by position
+	if(ref($element) eq 'ARRAY') {
+		croak("A row schema for '$param' needs at least one element") unless(@{$element});
+		_validate_element_spec($_, $param, 0) for(@{$element});
+		return;
+	}
+	croak("schema for parameter '$param' must be a hash, a list or a type name")
 		if ref($element) ne 'HASH';
 
 	if($allow_keys && !exists($element->{type})) {
