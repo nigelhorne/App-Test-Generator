@@ -76,6 +76,21 @@ The Perl package name of the module under test. Required.
 
 A blessed hashref. Croaks if any required argument is missing.
 
+=head3 MESSAGES
+
+=over 4
+
+=item C<schema required>, C<plans required>, C<package required>
+
+That argument was not given, or was C<undef>.
+
+=item C<package 'NAME' is not a valid Perl package name>
+
+C<package> is not a name such as C<My::Module>.  It is written into the
+generated test, so anything else is refused.
+
+=back
+
 =head3 API specification
 
 =head4 input
@@ -157,6 +172,17 @@ crash the test process.
 =head4 output
 
     { type => SCALAR }
+
+=head3 MESSAGES
+
+=over 4
+
+=item C<method 'NAME' is not a valid Perl identifier>
+
+A key of C<schema> or C<plans> is not a Perl name.  Method names are
+written into the generated test, so anything else is refused.
+
+=back
 
 =cut
 

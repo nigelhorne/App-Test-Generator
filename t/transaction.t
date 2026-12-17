@@ -765,7 +765,7 @@ BODY
 	# Add side-effect evidence
 	$mm->add_evidence(
 		category => 'effect',
-		signal   => 'mutates_self',
+		signal   => 'has_side_effect',
 		weight   => 2,
 	) if $s_result->{mutates_self};
 

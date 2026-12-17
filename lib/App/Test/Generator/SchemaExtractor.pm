@@ -972,11 +972,11 @@ L</extract_all>.
 
 C<new> was called with no arguments.  Give it an C<input_file>.
 
-=item C<input_file required>
+=item C<App::Test::Generator::SchemaExtractor: input_file required>
 
 Arguments were given, but C<input_file> was not one of them.
 
-=item C<< Input file 'FILE' does not exist >>
+=item C<< App::Test::Generator::SchemaExtractor: Input file 'FILE' does not exist >>
 
 There is no plain file with that name.  Check the spelling, and the
 directory that your program runs in.
@@ -1098,7 +1098,7 @@ disagreement is found, no file is written.
 L<PPI>, the module that reads Perl code, could not understand the file.  One
 cause is a routine or variable name with letters that are not ASCII.
 
-=item C<< output_dir must be provided to new() when writing schema files >>
+=item C<< App::Test::Generator::SchemaExtractor: output_dir must be provided to new() when writing schema files >>
 
 Give C<output_dir> to C<new>, or call C<< extract_all(no_write => 1) >>.
 

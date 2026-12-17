@@ -65,6 +65,28 @@ a C<covered> key added to each path record.
 
 Writes to C<$out_file>. Croaks if any file cannot be read or written.
 
+=head3 MESSAGES
+
+=over 4
+
+=item C<lcsaj_file required>, C<hits_file required>, C<out_file required>
+
+That argument was C<undef>.
+
+=item C<Cannot read FILE: REASON>
+
+C<$lcsaj_file> or C<$hits_file> could not be opened.
+
+=item C<Cannot write coverage output to FILE: REASON>
+
+C<$out_file> could not be opened for writing.
+
+=item C<malformed JSON string ...> and similar
+
+Raised by the JSON module: an input file is not valid JSON.
+
+=back
+
 =head3 Notes
 
 A path is considered covered if any line in the range C<start..end>
@@ -127,6 +149,8 @@ sub merge {
 	open my $fh, '>', $out_file or croak "Cannot write coverage output to $out_file: $!";
 	print $fh encode_json($paths);
 	close $fh;
+
+	return;
 }
 
 # --------------------------------------------------

@@ -101,8 +101,35 @@ Defaults to the current directory.
 
 =head3 Returns
 
-A blessed hashref.  Croaks when C<mutation_results> is missing, unreadable or
-not valid JSON, and when no module file can be matched but C<module> is set.
+A blessed hashref.  Croaks when C<mutation_results> is missing, unreadable,
+not valid JSON or not a hash.  A C<module> that matches no survivor is not an
+error: L</survivors> is then empty.
+
+=head3 MESSAGES
+
+=over 4
+
+=item C<mutation_results is required>
+
+C<mutation_results> was not given, or was C<undef>.
+
+=item C<mutation_results 'FILE' does not exist>
+
+The name given is not a plain file.
+
+=item C<Cannot read mutation_results 'FILE': REASON>
+
+The file exists but could not be opened.
+
+=item C<mutation_results 'FILE' is not valid JSON: REASON>
+
+The file is not JSON.
+
+=item C<mutation_results must decode to a hashref>
+
+The file, or the reference given, is not a hash.
+
+=back
 
 =head3 API SPECIFICATION
 
@@ -130,6 +157,9 @@ Return the survivors from the results, filtered to the configured module.
 =head3 Returns
 
 An arrayref of survivor hashrefs, in the order they appear in the results.
+An entry whose C<file> and C<id> repeat an earlier one is left out, so a
+report that lists a survivor twice gives one proposal for it.  An entry
+with no C<status> counts as C<Survived>.
 
 =head3 API SPECIFICATION
 
@@ -210,7 +240,18 @@ arrayref means nothing could be applied; the C<proposals> are still available
 for reporting.
 
 Constraints already present on the field are left alone, as are proposals
-whose parameter has no matching input field.
+whose parameter has no matching input field.  A schema whose C<input> is not
+a hashref gets an empty arrayref.
+
+=head3 MESSAGES
+
+=over 4
+
+=item C<apply_to_schema needs a schema hashref>
+
+C<$schema> is not a hashref.
+
+=back
 
 =head3 API SPECIFICATION
 

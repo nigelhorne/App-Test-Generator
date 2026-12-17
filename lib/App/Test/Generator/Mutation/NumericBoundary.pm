@@ -142,6 +142,9 @@ otherwise; its C<line_content> field holds the raw source text of the
 mutated line. Both are consumed by
 L<App::Test::Generator::Mutator>'s fast-mode dedup.
 
+If a mutant cannot be built, C<mutate> warns C<Failed to construct mutant ID: ERROR>
+and carries on without it.
+
 =head3 API specification
 
 =head4 input

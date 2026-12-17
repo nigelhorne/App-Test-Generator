@@ -72,6 +72,30 @@ Revision history for App-Test-Generator
 	  a string, relationships compare whole argument names, "does not write a
 	  file" is not read as writing one, and `croak ... unless $x` is not taken
 	  for a routine that always dies
+	- t/unit.t tests every public routine against its POD, with a ledger
+	  that fails if a documented message or return value is never produced.
+	  This found the bugs below
+	- Analyzer::SideEffect counts `+=`, `.=`, `//=`, `++` and the like on
+	  `$self->{field}` as changing the object, and no longer counts `==` or
+	  `=~` on a field as an assignment
+	- Analyzer::ReturnMeta no longer adds an empty `_error_handling` to the
+	  schema it is given, so a routine with no output data no longer gets
+	  `output: {}` in its extracted schema, and it accepts `output: undef`
+	- CoverageGuidedFuzzer->run puts back an alarm the caller had set, with
+	  the time it had left, and neither run nor load_corpus changes `$@`
+	- App::Test::Generator::q_wrap writes a string holding a backslash as a
+	  literal that reads back the same; `q{a\}` did not compile
+	- LCSAJ::Coverage::merge and Model::Method->absorb_legacy_output return
+	  nothing, as documented
+	- Sample::Module->validate_email refuses an address holding white space
+	  or a newline
+	- POD: q_wrap and perl_sq are documented; Emitter::Perl, LCSAJ,
+	  LCSAJ::Coverage, Mutation::Feedback, Sample::Module and
+	  App::Test::Generator->generate list their messages; TestStrategy lists
+	  its plan flags; ReturnMeta lists its risk flags; resolve_classification
+	  documents its "invariant violation" instead of an `unknown` it never
+	  returned; Mutation::Feedback no longer claims to croak when no survivor
+	  matches `module`
 	- File-handle detection ignores string literals, so prose such as
 	  `croak "cannot read $file"` is not taken as a filehandle use.
 	  `File::Spec->catdir` and `make_path` make a parameter a directory.

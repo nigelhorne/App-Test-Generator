@@ -82,8 +82,27 @@ line of the path respectively.
 
 =head3 Side effects
 
-Creates C<$out_dir> if it does not exist. Writes a C<.lcsaj.json>
-file to C<$out_dir>.
+Writes the paths to F<$out_dir/REL.lcsaj/BASE.lcsaj.json>, creating the
+directories it needs.  C<REL> is C<$file>'s path after its last F<lib/>
+(just its base name when there is no F<lib/>, or when the path is absolute
+or holds C<..>), and C<BASE> is its base name.  Paths without a start or
+end, and repeated paths, are left out of the file but not out of the
+returned list.
+
+=head3 MESSAGES
+
+=over 4
+
+=item C<Cannot parse FILE>
+
+L<PPI> could not read C<$file>, usually because it does not exist.
+
+=item C<Cannot write LCSAJ output to PATH: REASON>
+
+The JSON file could not be opened for writing.  A directory that cannot
+be created gives L<File::Path>'s own C<mkdir> message instead.
+
+=back
 
 =head3 Notes
 

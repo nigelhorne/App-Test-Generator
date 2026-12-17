@@ -50,7 +50,8 @@ or as a plain function.
 =head3 Returns
 
 A scalar reference to the template content. If C<$template_file> does
-not match a defined C<@@> section, returns a reference to C<undef>.
+not match a defined C<@@> section, or is C<undef> or empty, returns a
+reference to C<undef>.
 
 =head3 Side Effects
 

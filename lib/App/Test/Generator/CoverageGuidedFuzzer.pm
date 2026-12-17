@@ -332,8 +332,9 @@ twice, C<total_iterations> is twice the C<iterations> value.
 
 Calls C<target_sub> once per iteration.  Adds five new random inputs to
 the corpus at the start of every call.  Uses C<alarm> and the C<ALRM>
-signal for the timeout, so any alarm that your own program had set is
-cancelled.
+signal for the timeout.  An alarm that your own program had set is paused
+while C<run> works and set again when it returns, with the time it had
+left (at least one second).  C<$@> is left as it was.
 
 =head3 Notes
 
@@ -397,6 +398,27 @@ The mathematical description is in L</FORMAL SPECIFICATION>.
 =cut
 
 sub run {
+	my ($self) = @_;
+
+	# Each call to target_sub runs under its own alarm, which would cancel
+	# one the caller set; take it down now and put back what is left of it
+	local $@;
+	my $caller_alarm = alarm(0);
+	my $started      = time();
+
+	my $report = eval { $self->_fuzz_loop() };
+	my $error  = $@;
+
+	if($caller_alarm) {
+		my $left = $caller_alarm - (time() - $started);
+		alarm($left > 0 ? $left : 1);
+	}
+	die $error if $error;
+
+	return $report;
+}
+
+sub _fuzz_loop {
 	my ($self) = @_;
 
 	# Phase 1: seed the corpus with a small set of random inputs
@@ -672,6 +694,7 @@ sub load_corpus {
 
 	# Files written before 0.48 hold Latin-1 bytes rather than UTF-8;
 	# those fail the UTF-8 decode and are read the old way instead.
+	local $@;
 	my $data = eval { $json->new->utf8->decode($text) }
 		// $json->new->decode($text);
 
@@ -1776,9 +1799,9 @@ C<minimize_corpus> if you need the current list.
 
 Setting C<timeout> to 0 disables the per-call C<alarm()>.  This is correct for
 targets that legitimately block (e.g. sleeping, waiting on I/O), but means a
-hung target_sub will hang the whole fuzzing run indefinitely.  Use a
-process-level timeout (e.g. C<Sys::AlarmCall>) if you need a safety net for
-blocking code.
+hung target_sub will hang the whole fuzzing run indefinitely.  An C<alarm>
+set before calling C<run> is paused while it works, so it is no safety net;
+run the fuzzer in a child process and time that out instead.
 
 =item A C<timeout> below one second turns the timeout off
 

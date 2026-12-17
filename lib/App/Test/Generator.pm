@@ -1874,6 +1874,60 @@ L<App::Test::Generator::Mutation::Feedback>.
 Always 1.  The test source itself is written to C<output_file>, or printed
 on STDOUT when no output file is given; it is not returned.
 
+=head3 MESSAGES
+
+These are the messages most often met.  The schema checks have more, each
+naming the parameter and the key that is wrong.
+
+=over 4
+
+=item C<Usage: generate(schema_file [, outfile])>
+
+C<generate> was called with no arguments, or with an undefined schema file.
+
+=item C<App::Test::Generator: _load_schema(FILE): REASON>
+
+The schema file does not exist or cannot be read.
+
+=item C<Failed to load schema from FILE>
+
+The schema file could not be parsed into a hash.
+
+=item C<At least one of function and module must be defined>
+
+The schema names neither the routine nor the module to test.
+
+=item C<Missing type for parameter 'NAME'>
+
+An C<input> parameter has no C<type>.
+
+=item C<Invalid type 'TYPE' for parameter 'NAME'>
+
+C<type> is not one of the supported types.
+
+=item C<Duplicate position N for parameters 'A' and 'B'>
+
+Two parameters claim the same C<position>.
+
+=item C<NAME: has both enum and memberof>
+
+A parameter may list its values with one of these keys, not both.
+
+=item C<unknown config setting 'KEY'>
+
+The C<config> section has a key that is not recognised.
+
+=item C<App::Test::Generator: function 'NAME' is not a valid Perl identifier>
+
+A module, function or similar name that is written into the test is not a
+Perl name.  The same message names C<module> and the other keys.
+
+=item C<Cannot open FILE: REASON>
+
+The output file could not be created.
+
+=back
+
 The mathematical description is in L</FORMAL SPECIFICATION>.
 
 =cut
@@ -3791,28 +3845,70 @@ sub _has_positions {
 	return 0;
 }
 
-# --------------------------------------------------
-# q_wrap
-#
-# Purpose:    Wrap a string in the most readable
-#             q{} form that does not require escaping,
-#             falling back to single-quoted form with
-#             escaped apostrophes if no delimiter is
-#             available.
-#
-# Entry:      $s - the string to wrap. May be undef.
-# Exit:       Returns a Perl source-code fragment that
-#             evaluates to the original string value,
-#             or the string 'undef' if $s is undef.
-#
-# Notes:      index() returns -1 when not found and
-#             any value >= 0 when found, including 0
-#             for a delimiter at the start of the
-#             string. We compare against $INDEX_NOT_FOUND
-#             to make this boundary explicit and to
-#             prevent off-by-one mutation survivors.
-#             See GitHub issue #1.
-# --------------------------------------------------
+=head2 q_wrap
+
+Write a string as a Perl literal that evaluates back to the same string,
+in the most readable form available.
+
+    my $literal = App::Test::Generator::q_wrap(q{it's {here}});
+    # q(it's {here})
+
+=head3 Purpose
+
+Used when writing test descriptions and edge-case lists into a generated
+test file, where the literal should read well.
+
+=head3 Arguments
+
+=over 4
+
+=item * C<$s>
+
+The string to quote.  May be C<undef>.  Must not be a reference.
+
+=back
+
+=head3 Returns
+
+A string of Perl source.  The first bracket pair (C<{}>, C<()>, C<[]>,
+C<< <> >>) that does not appear in C<$s> gives C<q{...}>; failing that, the
+first of C<~ ! % ^ = + : , ; | / #> that does not appear gives C<q~...~>.
+A string containing a backslash, or one that uses every delimiter, is
+written as a single-quoted literal with C<\> and C<'> escaped.  C<undef>
+gives C<''>, an empty literal (use L</perl_quote> for the word C<undef>).
+
+=head3 Side Effects
+
+None.
+
+=head3 Usage Example
+
+    my $code = 'ok($result, ' . App::Test::Generator::q_wrap($description) . ');';
+
+=head3 MESSAGES
+
+=over 4
+
+=item C<q_wrap: argument must be a plain string, not a reference>
+
+C<$s> is a reference.
+
+=back
+
+=head3 API SPECIFICATION
+
+=head4 input
+
+    { s => { type => 'string', optional => 1 } }
+
+=head4 output
+
+    { type => 'string' }
+
+The mathematical description is in L</FORMAL SPECIFICATION>.
+
+=cut
+
 sub q_wrap {
 	my $s = $_[0];
 
@@ -3826,6 +3922,10 @@ sub q_wrap {
 	# injecting the bare word 'undef' into contexts that expect a
 	# quoted string value.
 	return "''" unless defined $s;
+
+	# Inside q{} a backslash still escapes the delimiter and another
+	# backslash, so such a string only survives fully escaped
+	return "'" . ($s =~ s/([\\'])/\\$1/gr) . "'" if index($s, '\\') != $INDEX_NOT_FOUND;
 
 	# Try bracket-form q{} delimiters first — most readable
 	for my $p (@Q_BRACKET_PAIRS) {
@@ -3849,30 +3949,71 @@ sub q_wrap {
 	return "'$esc'";
 }
 
-# --------------------------------------------------
-# perl_sq
-#
-# Purpose:    Escape a string for safe inclusion
-#             inside a single-quoted Perl string
-#             literal in generated test code.
-#
-# Entry:      $s - the string to escape.
-# Exit:       Returns the escaped string, or an
-#             empty string if $s is undef.
-#
-# Notes:      NUL byte replacement produces the
-#             two-character sequence \0 which is
-#             only correct when the result is used
-#             inside a double-quoted string context
-#             in the generated test.
-#
-#             The \b substitution (backspace) is
-#             intentionally omitted — in Perl regex
-#             context \b means word boundary, not
-#             backspace, so substituting it here
-#             would corrupt strings containing word
-#             boundaries.
-# --------------------------------------------------
+=head2 perl_sq
+
+Escape a string for use between the quotes of a Perl string literal.
+
+    my $body = App::Test::Generator::perl_sq("it's");
+    # it\'s
+
+=head3 Purpose
+
+Used by L</perl_quote> to build a single-quoted literal, and by callers that
+supply their own quotes.
+
+=head3 Arguments
+
+=over 4
+
+=item * C<$s>
+
+The string to escape.  May be C<undef>.  Must not be a reference.
+
+=back
+
+=head3 Returns
+
+C<$s> with C<\> and C<'> escaped, and newline, carriage return, tab, form
+feed and NUL written as C<\n>, C<\r>, C<\t>, C<\f> and C<\0>.  C<undef>
+gives the empty string.  The quotes themselves are not added.
+
+Inside single quotes the result reads back as C<$s> only when C<$s> has no
+control characters, since C<'\n'> is two characters.  Inside double quotes
+the control characters read back too, but C<$>, C<@> and C<"> are not
+escaped.
+
+=head3 Side Effects
+
+None.
+
+=head3 Usage Example
+
+    my $literal = q{'} . App::Test::Generator::perl_sq($name) . q{'};
+
+=head3 MESSAGES
+
+=over 4
+
+=item C<perl_sq: argument must be a plain string, not a reference>
+
+C<$s> is a reference.
+
+=back
+
+=head3 API SPECIFICATION
+
+=head4 input
+
+    { s => { type => 'string', optional => 1 } }
+
+=head4 output
+
+    { type => 'string' }
+
+The mathematical description is in L</FORMAL SPECIFICATION>.
+
+=cut
+
 sub perl_sq {
 	my $s = $_[0];
 
@@ -5551,6 +5692,36 @@ no state schema.  C<quote(v)> stands for the result of C<perl_quote(v)>.
     └───────────────────────────────────────────────────
 
     nested more than 100 levels deep ⇒ croak 'structure too deeply nested'
+
+=head2 q_wrap
+
+    ┌─ QWrap ───────────────────────────────────────────
+    │ s? : STRING ∪ {undef}
+    │ result! : STRING
+    ├───────────────────────────────────────────────────
+    │ pre   s? is not a reference
+    │ post  s? = undef ⇒ result! = "''"
+    │       s? ≠ undef ⇒ eval(result!) = s?
+    │       '\' ∉ s? ∧ (∃ (l, r) ∈ BRACKETS • l ∉ s? ∧ r ∉ s?)
+    │           ⇒ result! = 'q' ⁀ l ⁀ s? ⁀ r   for the first such pair
+    └───────────────────────────────────────────────────
+
+    s? is a reference ⇒ croak 'q_wrap: argument must be a plain string, not a reference'
+
+=head2 perl_sq
+
+    ┌─ PerlSq ──────────────────────────────────────────
+    │ s? : STRING ∪ {undef}
+    │ result! : STRING
+    ├───────────────────────────────────────────────────
+    │ pre   s? is not a reference
+    │ post  s? = undef ⇒ result! = ''
+    │       s? ≠ undef ⇒ result! = s? with \ ↦ \\, ' ↦ \',
+    │                     LF ↦ \n, CR ↦ \r, TAB ↦ \t, FF ↦ \f, NUL ↦ \0
+    │       s? has no control characters ⇒ eval("'" ⁀ result! ⁀ "'") = s?
+    └───────────────────────────────────────────────────
+
+    s? is a reference ⇒ croak 'perl_sq: argument must be a plain string, not a reference'
 
 =head1 STATE DIAGRAM
 
