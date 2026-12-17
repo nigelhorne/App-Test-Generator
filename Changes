@@ -104,8 +104,10 @@ Revision history for App-Test-Generator
 	  It used to be skipped, and all its instance methods with it.  Only an
 	  argument documented or validated as optional counts
 	- A routine whose signature has no @rest or %options is no longer
-	  passed a surplus argument, which Perl rejects.  This is the new
-	  config key test_extra_argument, which can be set by hand
+	  passed a surplus argument, which Perl rejects.  Every other routine
+	  called by position still is: the new config key test_extra_argument
+	  is on by default, and the extractor turns it off only where the
+	  routine cannot accept one
 	- A name found only in prose is no longer taken for an argument when the
 	  Input spec documents every argument of the signature
 	- A routine that reads its arguments with get_params('data', \@_) is
