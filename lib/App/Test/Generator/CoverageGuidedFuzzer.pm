@@ -63,7 +63,7 @@ Readonly my @COVER_CRITERIA => qw(branch condition);
 
 Readonly my $SOFT_BUG_WARNING_RE => qr/uninitialized|undefined|blessed|invalid/i;
 
-our $VERSION = '0.54';
+our $VERSION = '0.55';
 
 =encoding utf8
 
@@ -73,7 +73,7 @@ App::Test::Generator::CoverageGuidedFuzzer - AFL-style coverage-guided fuzzing f
 
 =head1 VERSION
 
-Version 0.54
+Version 0.55
 
 =head1 SYNOPSIS
 
@@ -596,6 +596,13 @@ etc.), or could not be written in full (for example a full disk).  It is
 also raised, with the "resource temporarily unavailable" text, when another
 process holds a lock on the file: C<save_corpus> takes an exclusive
 C<flock> without waiting, and does not empty the file until it holds it.
+
+When a write fails after the file was emptied (a full disk, a file-size
+limit), the old contents are written back before the croak, so the file
+holds either the new corpus or the old one, never part of one.  A file
+that can be written but not read is saved without this protection.  If
+only the final C<close> fails, the lock has gone with the handle: the old
+contents are put back only if no other process has taken the lock since.
 
 =item C<No JSON module available; install JSON or JSON::MaybeXS>
 
@@ -2320,7 +2327,9 @@ C<#> is the number of items in a list or set.
     path? = undef             ⇒ croak 'path required'
     path? cannot be written   ⇒ croak 'Cannot write corpus to ...'
     path? cannot hold content′(path?) in full
-                              ⇒ croak 'Cannot write corpus to ...'
+                              ⇒ content′(path?) = content(path?)
+                                ∧ croak 'Cannot write corpus to ...'
+                                (path? readable; see save_corpus)
 
 =head2 load_corpus
 

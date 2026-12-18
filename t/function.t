@@ -3052,6 +3052,9 @@ subtest 'Devel::App::Test::Generator::LCSAJ::Runtime::_normalize - path canonica
 };
 
 subtest 'Devel::App::Test::Generator::LCSAJ::Runtime::DB::DB - self-exclusion guard' => sub {
+	# Under the dashboard's -d: pass the debugger calls DB::DB() before each
+	# statement too; $DB::single = 0 stops it, so only the direct calls count
+	local $DB::single = 0;
 	local %Devel::App::Test::Generator::LCSAJ::Runtime::HITS = ();
 	local %Devel::App::Test::Generator::LCSAJ::Runtime::NORM_CACHE = (
 		'FAKE_RUNTIME_CALLER' => 'lib/Devel/App/Test/Generator/LCSAJ/Runtime.pm',
@@ -3071,6 +3074,7 @@ subtest 'Devel::App::Test::Generator::LCSAJ::Runtime::DB::DB - self-exclusion gu
 };
 
 subtest 'Devel::App::Test::Generator::LCSAJ::Runtime::DB::DB - %TARGET allow-list filtering' => sub {
+	local $DB::single = 0;
 	local %Devel::App::Test::Generator::LCSAJ::Runtime::HITS = ();
 	local %Devel::App::Test::Generator::LCSAJ::Runtime::NORM_CACHE = ();
 	local %Devel::App::Test::Generator::LCSAJ::Runtime::TARGET = (

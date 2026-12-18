@@ -4,7 +4,7 @@ App::Test::Generator - Fuzz Testing, Mutation Testing, LCSAJ Metrics and Test Da
 
 ## Version
 
-Version 0.54
+Version 0.55
 
 ## Synopsis
 
@@ -1936,6 +1936,18 @@ my $code = 'ok($result, ' . App::Test::Generator::q_wrap($description) . ');';
 { type => 'string' }
 ```
 
+##### Domains
+
+Tested by `t/domain.t`.
+
+- `undef` gives `''`, and the empty string gives `q{}`.
+- A string with no bracket gives `q{...}`; one holding braces gets the
+next free bracket pair; one holding every bracket gets `q~...~`; one holding
+a backslash, or every delimiter, gets a single-quoted literal.
+- Any characters, including NUL, newlines and non-ASCII text, evaluate
+back to `$s` with the same length.
+- A reference of any kind croaks.
+
 The mathematical description is in ["FORMAL SPECIFICATION"](#formal-specification).
 
 ### Perl\_Sq
@@ -1999,6 +2011,16 @@ my $literal = q{'} . App::Test::Generator::perl_sq($name) . q{'};
 { type => 'string' }
 ```
 
+##### Domains
+
+Tested by `t/domain.t`.
+
+- A string with no control characters, including non-ASCII text,
+reads back between single quotes.
+- Newline, carriage return, tab, form feed and NUL are escaped, so they
+read back between double quotes only.
+- `undef` gives the empty string.  A reference croaks.
+
 The mathematical description is in ["FORMAL SPECIFICATION"](#formal-specification).
 
 ### Perl\_Quote
@@ -2030,6 +2052,25 @@ when evaluated in a generated test file.
 ```perl
 { type => 'string' }
 ```
+
+##### Domains
+
+Tested by `t/domain.t`.
+
+- `undef`, `'true'` and `'false'` (exact and case sensitive) give
+`undef`, `!!1` and `!!0`.  `'TRUE'` is an ordinary string.
+- Numeric literals (`0`, `-1`, `3.14`, `1e3`) are written unquoted.
+Strings that only look numeric (`007`, `0x10`, `' 1'`, `NaN`, `Inf`,
+`1_000`, `.5`, `5.`, `+1`) are quoted, so they read back as the same
+string.
+- Any other string, including non-ASCII text (accented letters, emoji,
+combining marks, bidirectional controls), evaluates back to the same
+characters, also from a generated file encoded as UTF-8 under `use utf8`.
+A string holding a control character (NUL, newline, tab, DEL) is written in
+double quotes with `\x{..}` escapes.
+- Arrayrefs may be nested up to 100 levels.  101 levels, or an arrayref
+that contains itself, croaks with
+`perl_quote: structure too deeply nested (circular reference?)`.
 
 The mathematical description is in ["FORMAL SPECIFICATION"](#formal-specification).
 

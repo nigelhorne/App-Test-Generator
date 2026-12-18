@@ -344,101 +344,101 @@ Calculate and report mutation statistics.
 
 The mutation testing process follows this execution flow:
 
-    ┌─────────────────────────────────┐
-    │ Start                           │
-    └────────────────┬────────────────┘
-                     │
-                     ▼
-    ┌─────────────────────────────────┐
-    │ Collect Target Files            │
-    │  --file OR scan --lib/*.pm      │
-    └────────────────┬────────────────┘
-                     │
-                     ▼
-    ┌─────────────────────────────────┐
-    │ Run Baseline Tests              │
-    │ prove -Mblib -l -r --tests      │
-    │ time it: default --timeout      │
-    │ = max(60s, 10 x baseline)       │
-    └────────────────┬────────────────┘
-                     │
-        Baseline OK? ── No ──► Exit (code 2)
-                     │
+    +---------------------------------+
+    | Start                           |
+    +----------------+----------------+
+                     |
+                     v
+    +---------------------------------+
+    | Collect Target Files            |
+    |  --file OR scan --lib/*.pm      |
+    +----------------+----------------+
+                     |
+                     v
+    +---------------------------------+
+    | Run Baseline Tests              |
+    | prove -Mblib -l -r --tests      |
+    | time it: default --timeout      |
+    | = max(60s, 10 x baseline)       |
+    +----------------+----------------+
+                     |
+        Baseline OK? -- No --> Exit (code 2)
+                     |
                     Yes
-                     │
-                     ▼
-    ┌─────────────────────────────────┐
-    │ For Each File                   │
-    └────────────────┬────────────────┘
-                     │
-                     ▼
-    ┌─────────────────────────────────┐
-    │ Generate Mutants                │
-    │ (conditional flips, etc.)       │
-    └────────────────┬────────────────┘
-                     │
-                     ▼
-        ┌─────────────────────────────────┐
-        │ For Each Mutant                 │
-        └────────────────┬────────────────┘
-                         │
-                         ▼
-        ┌─────────────────────────────────┐
-        │ Prepare Workspace               │
-        │ (isolated temp directory)       │
-        └────────────────┬────────────────┘
-                         │
-                         ▼
-        ┌─────────────────────────────────┐
-        │ Apply Mutant to workspace       │
-        └────────────────┬────────────────┘
-                         │
-                         ▼
-        ┌─────────────────────────────────┐
-        │ Syntax Check                    │
-        │ perl -I <workspace>/lib -c      │
-        └────────────────┬────────────────┘
-                         │
-               Compiles? ── No ──► Skip Mutant (Skipped (compile))
-                         │
+                     |
+                     v
+    +---------------------------------+
+    | For Each File                   |
+    +----------------+----------------+
+                     |
+                     v
+    +---------------------------------+
+    | Generate Mutants                |
+    | (conditional flips, etc.)       |
+    +----------------+----------------+
+                     |
+                     v
+        +---------------------------------+
+        | For Each Mutant                 |
+        +----------------+----------------+
+                         |
+                         v
+        +---------------------------------+
+        | Prepare Workspace               |
+        | (isolated temp directory)       |
+        +----------------+----------------+
+                         |
+                         v
+        +---------------------------------+
+        | Apply Mutant to workspace       |
+        +----------------+----------------+
+                         |
+                         v
+        +---------------------------------+
+        | Syntax Check                    |
+        | perl -I <workspace>/lib -c      |
+        +----------------+----------------+
+                         |
+               Compiles? -- No --> Skip Mutant (Skipped (compile))
+                         |
                         Yes
-                         │
-                         ▼
-        ┌─────────────────────────────────┐
-        │ Copy mutant over the project    │
-        │ file, prove -l -r --tests,      │
-        │ then restore the original       │
-        └────────────────┬────────────────┘
-                         │
-         Over --timeout? ── Yes ──► stop its process group,
+                         |
+                         v
+        +---------------------------------+
+        | Copy mutant over the project    |
+        | file, prove -l -r --tests,      |
+        | then restore the original       |
+        +----------------+----------------+
+                         |
+         Over --timeout? -- Yes --> stop its process group,
                                     Killed++, Timed out++
-                         │
+                         |
                         No
-                         │
-             Tests Fail? ── Yes ──► Killed++
-                         │
+                         |
+             Tests Fail? -- Yes --> Killed++
+                         |
                         No
-                         │
-                         ▼
+                         |
+                         v
                     Survived++
-                         │
-                         ▼
-        ┌─────────────────────────────────┐
-        │ Repeat for Next Mutant          │
-        └────────────────┬────────────────┘
-                         │
-                         ▼
-    ┌─────────────────────────────────┐
-    │ Calculate Mutation Score        │
-    │ (killed / total) * 100          │
-    └────────────────┬────────────────┘
-                     │
-                     ▼
-    ┌─────────────────────────────────┐
-    │ Print Report / Write JSON       │
-    └────────────────┬────────────────┘
-                     │
-                     ▼
+                         |
+                         v
+        +---------------------------------+
+        | Repeat for Next Mutant          |
+        +----------------+----------------+
+                         |
+                         v
+    +---------------------------------+
+    | Calculate Mutation Score        |
+    | (killed / total) * 100          |
+    +----------------+----------------+
+                     |
+                     v
+    +---------------------------------+
+    | Print Report / Write JSON       |
+    +----------------+----------------+
+                     |
+                     v
                   Finish
 
 =cut

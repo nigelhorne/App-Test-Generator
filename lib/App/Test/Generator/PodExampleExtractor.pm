@@ -5,7 +5,7 @@ use Carp qw(croak);
 use File::Slurp qw(read_file);
 use Readonly;
 
-our $VERSION = '0.54';
+our $VERSION = '0.55';
 
 Readonly my $ANNOTATION_RE => qr/\#\s*(?:=>|returns?\b)\s*(.+?)\s*$/;
 Readonly my $VERBATIM_RE   => qr/^[ \t]/;
@@ -18,7 +18,7 @@ App::Test::Generator::PodExampleExtractor - Extract runnable code examples from 
 
 =head1 VERSION
 
-Version 0.54
+Version 0.55
 
 =head1 SYNOPSIS
 

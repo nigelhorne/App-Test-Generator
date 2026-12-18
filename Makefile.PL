@@ -31,9 +31,13 @@ WriteMakefile(
 		'bin/pod-example-tester',
 		'bin/run-all-fuzz',
 	], MIN_PERL_VERSION => '5.036',
+	# Test::Most, Test::Exception, Test::Returns, Test::LectroTest(::Compat),
+	# Return::Set and the Data::Random* modules are runtime prerequisites, not
+	# test ones: the harnesses that fuzz-harness-generator writes load them
 	PREREQ_PM => {
 		'autodie' => 0,
 		'Carp' => 0,
+		'Config' => 0,
 		'Config::Abstraction' => 0.46,
 		'Cwd' => 0,
 		'Data::Dumper' => 0,
@@ -44,6 +48,7 @@ WriteMakefile(
 		'Data::Section::Simple' => 0,
 		'Encode' => 0,
 		'Exporter' => 0,
+		'Fcntl' => 0,
 		'File::Basename' => 0,
 		'File::Copy::Recursive' => 0,
 		'File::Find' => 0,
@@ -67,6 +72,7 @@ WriteMakefile(
 		'Params::Get' => 0.18,
 		'Params::Validate::Strict' => 0.44,
 		'Pod::Simple' => 0,
+		'Pod::Simple::Text' => 0,
 		'Pod::Usage' => 0,
 		'POSIX' => 0,
 		'PPI' => 0,
@@ -88,11 +94,13 @@ WriteMakefile(
 		'Unicode::GCString' => 0,
 		'Unicode::Normalize' => 0,
 		'URI' => 0,
+		'URI::Escape' => 0,
 		'UUID::Tiny' => 0,
 		'WWW::RT::CPAN' => 0,
 		'YAML::XS' => 0
 	}, TEST_REQUIRES => {
 		'Capture::Tiny' => 0,
+		'Errno' => 0,
 		'File::Copy' => 0,
 		'Test::DescribeMe' => 0,
 		'Test::Memory::Cycle' => 0,

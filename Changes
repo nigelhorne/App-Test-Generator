@@ -1,6 +1,55 @@
 Revision history for App-Test-Generator
 
 0.55
+	[Enhancements]
+	- Routines that take named arguments (`my (%args) = @_` or
+	  `my $args = { @_ }`) are fuzzed with their real keys.  The extractor
+	  used to read no parameters from them, or read one positional
+	  parameter named after the hash, so named-argument APIs were called
+	  wrongly and their defaults and guards were missed.  It now finds the
+	  keys, defaults such as `$args{timeout} // 15`, defined and non-empty
+	  guards, ref checks, and arrayref/hashref use, while leaving the
+	  invocant out
+	- POD `=item C<$name> (scalar, required)` and `=item * C<$name>`
+	  entries give their type, required state, and nested schema.  An
+	  arrayref of hashrefs documented in the prose is passed to the harness
+	  as hashref elements, not strings, and an `A or B` member list applies
+	  only to scalar parameters.  A row in a POD input table with no
+	  required/optional word is required
+	- Formal input specs accept arrayref type unions and `stringref` /
+	  `string_ref`, and PVS `schema` keys may be quoted.  Named hash entries
+	  are read by `ref()`, arithmetic/comparison and guard analysis; a
+	  `ref(...) eq 'SCALAR'` check now gives type `string`, not `scalar`
+	- Hash-slice reads such as `@args{qw(id results state now)}` expose their
+	  keys as named arguments, and grouped POD rows such as
+	  `id, results, checks ([ { alias, op, value } ]) : required` give their
+	  required/optional state and nested shapes.  A nested key checked against
+	  a module-level hash constant (`exists $OPS{$op}`) takes the constant's
+	  keys as its member list.  An exact documented byte or character size
+	  (`salt: 16 bytes ...`) sets the string's min and max, and a documented
+	  optional/default argument is not overridden by a length guard
+	- This fixes the Database::BI::Alert->evaluate and
+	  Database::BI::Password->hash_password failures in Database-BI
+	  t/all-fuzz.t
+	- SchemaExtractor reads negative, decimal and "N to M" ranges, "One of:"
+	  lists, `min N, max M`, `use parent`/`use base` in all their forms,
+	  every entry of a validator hash and falsy field defaults.  Defaults and
+	  return values are no longer cut at a `//`, `||`, comma or bracket inside
+	  a string, relationships compare whole argument names, "does not write a
+	  file" is not read as writing one, and `croak ... unless $x` is not taken
+	  for a routine that always dies
+	- Methods of a class whose constructor has a boolean `online` option are
+	  tested with it off, so that fuzzing sends no requests
+	- "Each element of C<$data> is C<[ Str, Num ]>" in an Input section
+	  gives rows of that shape, and `schema` may be a list of types
+	- Validator schemas are read with `minimum` and `maximum`, and with a
+	  pattern or number held in a file-level constant.  An argument that is
+	  documented but not in the validator's schema is not expected to be
+	  type checked
+	- A routine that always sends a request through a user agent, or reads an
+	  answer typed at STDIN, is reported as skipped.  So is one that calls
+	  LoadFile on an argument, or on each file of a list
+
 	[Bug fixes]
 	- CoverageGuidedFuzzer::save_corpus no longer loses the old corpus when
 	  a write fails part-way (a full disk, a file-size limit): it keeps the
@@ -55,35 +104,6 @@ Revision history for App-Test-Generator
 	  multi-package file, and its methods keep their class and fields, when
 	  PPI parses the class feature (Perl-Critic/PPI#346).  Older PPI
 	  gives the same schemas (GitHub issue #14)
-	- Routines that take named arguments (`my (%args) = @_` or
-	  `my $args = { @_ }`) are fuzzed with their real keys.  The extractor
-	  used to read no parameters from them, or read one positional
-	  parameter named after the hash, so named-argument APIs were called
-	  wrongly and their defaults and guards were missed.  It now finds the
-	  keys, defaults such as `$args{timeout} // 15`, defined and non-empty
-	  guards, ref checks, and arrayref/hashref use, while leaving the
-	  invocant out
-	- POD `=item C<$name> (scalar, required)` and `=item * C<$name>`
-	  entries give their type, required state, and nested schema.  An
-	  arrayref of hashrefs documented in the prose is passed to the harness
-	  as hashref elements, not strings, and an `A or B` member list applies
-	  only to scalar parameters.  A row in a POD input table with no
-	  required/optional word is required
-	- Formal input specs accept arrayref type unions and `stringref` /
-	  `string_ref`, and PVS `schema` keys may be quoted.  Named hash entries
-	  are read by `ref()`, arithmetic/comparison and guard analysis; a
-	  `ref(...) eq 'SCALAR'` check now gives type `string`, not `scalar`
-	- Hash-slice reads such as `@args{qw(id results state now)}` expose their
-	  keys as named arguments, and grouped POD rows such as
-	  `id, results, checks ([ { alias, op, value } ]) : required` give their
-	  required/optional state and nested shapes.  A nested key checked against
-	  a module-level hash constant (`exists $OPS{$op}`) takes the constant's
-	  keys as its member list.  An exact documented byte or character size
-	  (`salt: 16 bytes ...`) sets the string's min and max, and a documented
-	  optional/default argument is not overridden by a length guard
-	- This fixes the Database::BI::Alert->evaluate and
-	  Database::BI::Password->hash_password failures in Database-BI
-	  t/all-fuzz.t
 	- A constructor that croaks over a named argument is unbuildable again
 	  when that key is optional in the extracted schema; a sigilless `=item`
 	  inside a nested `=over` list is no longer read as an argument
@@ -114,13 +134,6 @@ Revision history for App-Test-Generator
 	  file name
 	- The emitted predicate test accepts a false result, and Planner and
 	  TestStrategy accept `output: undef`
-	- SchemaExtractor reads negative, decimal and "N to M" ranges, "One of:"
-	  lists, `min N, max M`, `use parent`/`use base` in all their forms,
-	  every entry of a validator hash and falsy field defaults.  Defaults and
-	  return values are no longer cut at a `//`, `||`, comma or bracket inside
-	  a string, relationships compare whole argument names, "does not write a
-	  file" is not read as writing one, and `croak ... unless $x` is not taken
-	  for a routine that always dies
 	- t/unit.t tests every public routine against its POD, with a ledger
 	  that fails if a documented message or return value is never produced.
 	  This found the bugs below
@@ -138,13 +151,6 @@ Revision history for App-Test-Generator
 	  nothing, as documented
 	- Sample::Module->validate_email refuses an address holding white space
 	  or a newline
-	- POD: q_wrap and perl_sq are documented; Emitter::Perl, LCSAJ,
-	  LCSAJ::Coverage, Mutation::Feedback, Sample::Module and
-	  App::Test::Generator->generate list their messages; TestStrategy lists
-	  its plan flags; ReturnMeta lists its risk flags; resolve_classification
-	  documents its "invariant violation" instead of an `unknown` it never
-	  returned; Mutation::Feedback no longer claims to croak when no survivor
-	  matches `module`
 	- t/integration.t tests whole workflows with optional modules missing
 	  (every combination of Devel::Cover, JSON::MaybeXS and JSON; of
 	  Type::Params and BSD::Resource in the signature_for process), with
@@ -280,27 +286,29 @@ Revision history for App-Test-Generator
 	    `Class->new(...)` returns an object
 	  - Routines that need a table file, a column of the rows passed to them,
 	    or a pattern known only at run time are skipped
-	- Methods of a class whose constructor has a boolean `online` option are
-	  tested with it off, so that fuzzing sends no requests
 	- A name found only in prose is no longer taken for an argument when the
 	  Input spec documents every argument of the signature
 	- A routine that reads its arguments with get_params('data', \@_) is
 	  called as f($data, \%options), not with a flat list of pairs
-	- "Each element of C<$data> is C<[ Str, Num ]>" in an Input section
-	  gives rows of that shape, and `schema` may be a list of types
 	- `@$x` makes the argument an arrayref, as `@{$x}` did, and
 	  `print $x;` no longer makes it a file handle
 	- `my $key = $args{key} or croak ...` makes the key required, and an
 	  empty string is not passed as a valid value for it
-	- Validator schemas are read with `minimum` and `maximum`, and with a
-	  pattern or number held in a file-level constant.  An argument that is
-	  documented but not in the validator's schema is not expected to be
-	  type checked
-	- A routine that always sends a request through a user agent, or reads an
-	  answer typed at STDIN, is reported as skipped.  So is one that calls
-	  LoadFile on an argument, or on each file of a list
+	- The test suite passes under the Test Dashboard's LCSAJ pass and the
+	  test-generator-mutate baseline (with LCSAJ_TARGETS set).  While it
+	  failed there the baseline stopped, and no mutants were tested
 
 	[Documentation]
+	- CoverageGuidedFuzzer's state diagram: load_corpus of a file with no
+	  entries leaves the fuzzer EMPTY, and minimize_corpus can make the
+	  corpus bigger, since bug inputs it lacks are added
+	- POD: q_wrap and perl_sq are documented; Emitter::Perl, LCSAJ,
+	  LCSAJ::Coverage, Mutation::Feedback, Sample::Module and
+	  App::Test::Generator->generate list their messages; TestStrategy lists
+	  its plan flags; ReturnMeta lists its risk flags; resolve_classification
+	  documents its "invariant violation" instead of an `unknown` it never
+	  returned; Mutation::Feedback no longer claims to croak when no survivor
+	  matches `module`
 	- Rewrote the POD of SchemaExtractor in plain English, with more examples
 	  and new sections on common pitfalls, encoding, the formal specification
 	  and the object's states.  Corrected what it said about new(), which does

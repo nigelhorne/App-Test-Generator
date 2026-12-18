@@ -469,12 +469,13 @@ sub _temp_file {
 # --------------------------------------------------
 my $LIB_DIR = File::Spec->rel2abs(File::Spec->catdir((File::Spec->splitpath(File::Spec->rel2abs($0)))[0, 1], File::Spec->updir(), 'lib'));
 
-# PERL5OPT without Devel::Cover.  cover -test puts -MDevel::Cover there,
+# PERL5OPT without Devel::Cover or a -d: debugger.  cover -test puts
+# -MDevel::Cover there, and the dashboard's LCSAJ pass -d:...::LCSAJ::Runtime,
 # so every child perl has loaded it (and the JSON modules it uses) before
 # the child can hide them; a child that simulates a missing module must
 # run without it.
-sub _perl5opt_without_cover {
-	return join(' ', grep { !/^-M-?Devel::Cover\b/ } split(' ', $ENV{PERL5OPT} // ''));
+sub _perl5opt_untraced {
+	return join(' ', grep { !/^-M-?Devel::Cover\b/ && !/^-d(?::|\z)/ } split(' ', $ENV{PERL5OPT} // ''));
 }
 
 sub _run_perl {
@@ -2576,7 +2577,7 @@ subtest 'CoverageGuidedFuzzer::new - warns once when Devel::Cover cannot be load
 		my $c = 'App::Test::Generator::CoverageGuidedFuzzer';
 		$c->new(schema => {}, target_sub => sub { 1 }) for 1 .. 3;
 	};
-	local $ENV{PERL5OPT} = _perl5opt_without_cover();
+	local $ENV{PERL5OPT} = _perl5opt_untraced();
 	# A file, not -e: MSWin32 rebuilds a command line from the list, and a
 	# multi-line program with quotes does not survive it
 	my (undef, $stderr, $status) = _run_perl(_temp_file($prog, '.pl'));
@@ -2664,7 +2665,7 @@ subtest 'CoverageGuidedFuzzer::save_corpus - croaks when no JSON module is insta
 	my $dir = tempdir(CLEANUP => 1);
 	my $cwd = getcwd();
 	chdir $dir or die "chdir $dir: $!";
-	local $ENV{PERL5OPT} = _perl5opt_without_cover();
+	local $ENV{PERL5OPT} = _perl5opt_untraced();
 	# A file, not -e: MSWin32 rebuilds a command line from the list, and a
 	# multi-line program with quotes does not survive it
 	my ($stdout) = _run_perl(_temp_file($prog, '.pl'));
@@ -2894,6 +2895,10 @@ subtest 'LCSAJ::Runtime - a -d: run writes per-process hits' => sub {
 
 	my $cwd = getcwd();
 	chdir $dir or die "chdir $dir: $!";
+	# The dashboard runs the suite with LCSAJ_TARGETS naming lib/, which
+	# would keep lib/Traced.pm out of the hits
+	delete local $ENV{LCSAJ_TARGETS};
+	local $ENV{PERL5OPT} = _perl5opt_untraced();
 	my (undef, $stderr, $status) = _run_perl('-d:App::Test::Generator::LCSAJ::Runtime', '-Ilib', '-MTraced', '-e', 'Traced::f() for 1 .. 3');
 	chdir $cwd or die "chdir $cwd: $!";
 	is($status, 0, 'the traced program ran') or diag($stderr);

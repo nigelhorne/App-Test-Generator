@@ -41,11 +41,11 @@ Readonly my $SELF_FIELD_WRITE_RE => qr{
 		(?: (?:\*\*|//|\|\||&&|<<|>>|[-+*/.x%|&^])?=(?![=~>]) | \+\+ | -- )
 }x;
 
-our $VERSION = '0.54';
+our $VERSION = '0.55';
 
 =head1 VERSION
 
-Version 0.54
+Version 0.55
 
 =head1 DESCRIPTION
 

@@ -7,7 +7,7 @@ use File::Spec;
 use Params::Validate::Strict 0.30;
 use YAML::XS;
 
-our $VERSION = '0.54';
+our $VERSION = '0.55';
 
 =encoding utf8
 
@@ -17,7 +17,7 @@ App::Test::Generator::Exporter::YAML - Serialise a test plan to YAML
 
 =head1 VERSION
 
-Version 0.54
+Version 0.55
 
 =cut
 

@@ -7,7 +7,7 @@ use Params::Get qw(get_params);
 use Readonly;
 use Scalar::Util qw(looks_like_number);
 
-our $VERSION = '0.54';
+our $VERSION = '0.55';
 
 Readonly my %TYPE_DEFAULTS => (
 	number  => 42,
@@ -33,7 +33,7 @@ App::Test::Generator::BenchmarkGenerator - Generate Benchmark harnesses from ATG
 
 =head1 VERSION
 
-Version 0.54
+Version 0.55
 
 =head1 SYNOPSIS
 
