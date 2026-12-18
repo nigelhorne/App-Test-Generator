@@ -945,6 +945,12 @@ This is the only option that runs code from the file you are reading.  There
 are checks that refuse dangerous code, but they cannot catch everything.  Use
 it only for files that you trust.
 
+If that process fails, prints something that is not JSON, or takes more
+than three seconds (it is then stopped), the types come from the POD and the
+code instead, as if the option were off.  With C<verbose> a warning says why.
+L<BSD::Resource>, if it is installed, limits the memory the process may use;
+without it there is no limit.
+
 =back
 
 =head3 Returns
@@ -980,6 +986,11 @@ Arguments were given, but C<input_file> was not one of them.
 
 There is no plain file with that name.  Check the spelling, and the
 directory that your program runs in.
+
+=item C<< App::Test::Generator::SchemaExtractor: Cannot read input file 'FILE': REASON >>
+
+The file may exist, but a directory on the way to it cannot be searched
+(REASON is C<Permission denied>).
 
 =item C<< Invalid value for --strict-pod: 'VALUE' (use off|warn|fatal) >>
 
@@ -1036,7 +1047,9 @@ sub new {
 	};
 
 	# Validate input file exists
+	local $! = 0;
 	unless (-f $self->{input_file}) {
+		croak(__PACKAGE__, ": Cannot read input file '$self->{input_file}': $!") if $!{EACCES};
 		croak(__PACKAGE__, ": Input file '$self->{input_file}' does not exist");
 	}
 
@@ -1101,6 +1114,16 @@ cause is a routine or variable name with letters that are not ASCII.
 =item C<< App::Test::Generator::SchemaExtractor: output_dir must be provided to new() when writing schema files >>
 
 Give C<output_dir> to C<new>, or call C<< extract_all(no_write => 1) >>.
+
+=item C<< mkdir DIR: REASON >>
+
+C<output_dir> does not exist and could not be created (from L<File::Path>).
+No schema is written.
+
+=item C<< Can't open 'FILE' for writing: 'REASON' >>
+
+A schema file could not be written in C<output_dir> (from L<autodie>).  The
+schemas written before it are kept.
 
 =item C<< [POD STRICT] POD/Code disagreement in method 'NAME': ... >>
 
@@ -4026,13 +4049,27 @@ PERL
 	print $wtr $payload;
 	close $wtr;
 
-	local $SIG{ALRM} = sub { croak 'Signature compile timeout' };
-	eval { alarm($SIGNATURE_TIMEOUT_SECS) };	# no-op on Windows
+	# A child that hangs is stopped, and the types come from the POD and code
+	my ($stdout, $stderr);
+	my $finished = do {
+		local $@;
+		local $SIG{ALRM} = sub { die "timeout\n" };
+		my $ok = eval {
+			eval { alarm($SIGNATURE_TIMEOUT_SECS) };	# no-op on Windows
+			$stdout = do { local $/; <$rdr> };
+			$stderr = do { local $/; <$err> };
+			1;
+		};
+		eval { alarm 0 };
+		$ok;
+	};
 
-	my $stdout = do { local $/; <$rdr> };
-	my $stderr = do { local $/; <$err> };
-
-	eval { alarm 0 };
+	unless($finished) {
+		kill 'KILL', $pid;
+		waitpid($pid, 0);
+		carp 'Signature compile timeout' if $self->{verbose};
+		return;
+	}
 
 	waitpid($pid, 0);
 
@@ -13536,6 +13573,8 @@ E<0x039E> means "this call does not change the object".
 
     strict_pod? ∉ dom level ∪ { undef }
         ⇒ croak 'Invalid value for --strict-pod: ...'
+    input_file? is in a directory that cannot be searched
+        ⇒ croak 'Cannot read input file ...'
     input_file? is not an existing file
         ⇒ croak 'Input file ... does not exist'
 

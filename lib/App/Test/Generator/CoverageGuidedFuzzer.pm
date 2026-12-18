@@ -263,6 +263,11 @@ C<schema> was not supplied or was falsy (e.g. C<undef> or C<0>).
 
 C<target_sub> was not supplied or was falsy.
 
+=item C<Devel::Cover not available; fuzzing without coverage guidance.>
+
+A warning, given once per program by the first C<new> that cannot load
+L<Devel::Cover>.  The fuzzer still works, choosing inputs at random.
+
 =back
 
 The mathematical description is in L</FORMAL SPECIFICATION>.
@@ -666,6 +671,15 @@ The file could not be opened for reading (missing file, permissions, etc.).
 
 Raised by the JSON module.  The file is not valid JSON.
 
+=item C<Corpus file PATH is not a fuzzing corpus>
+
+The file is JSON, but not an object whose C<corpus> key is a list of
+objects.  Nothing is loaded: the corpus is as it was before the call.
+
+=item C<No JSON module available; install JSON or JSON::MaybeXS>
+
+Neither C<JSON::MaybeXS> nor C<JSON> is installed.
+
 =back
 
 =head3 Notes
@@ -698,9 +712,14 @@ sub load_corpus {
 	my $data = eval { $json->new->utf8->decode($text) }
 		// $json->new->decode($text);
 
+	# Check the whole file first, so a bad file adds nothing
+	my $entries = ref($data) eq 'HASH' ? ($data->{corpus} // []) : undef;
+	croak "Corpus file $path is not a fuzzing corpus"
+		if ref($entries) ne 'ARRAY' || grep { ref($_) ne 'HASH' } @{$entries};
+
 	# Load corpus entries with empty coverage — coverage state from a
 	# previous process cannot be restored, only the inputs themselves
-	for my $entry (@{ $data->{corpus} // [] }) {
+	for my $entry (@{$entries}) {
 		push @{ $self->{corpus} }, {
 			input    => $entry->{input},
 			coverage => {},
@@ -718,6 +737,10 @@ random sampling when Devel::Cover is unavailable) are deduplicated by
 input fingerprint and retained in full.  They cannot be evaluated for
 coverage contribution without re-running them.  Bug-triggering inputs
 are always kept regardless of coverage contribution.
+
+The fingerprint is the input's canonical JSON text.  Without a JSON
+module it is the input written by L<Data::Dumper> with sorted keys, so
+C<minimize_corpus> works with no JSON module installed.
 
     my $stats = $fuzzer->minimize_corpus();
     printf "Corpus: %d -> %d entries (%d branches covered)\n",
@@ -847,10 +870,26 @@ sub _fingerprint {
 	return 'null' unless defined $val;
 	state $encoder;
 	unless ($encoder) {
-		my $mod = _load_json_module();
-		$encoder = eval { $mod->new->canonical(1) };
+		my $mod = eval { _load_json_module() };
+		$encoder = ($mod && eval { $mod->new->canonical(1) }) || _dumper_encoder();
 	}
 	return eval { $encoder->encode($val) } // "$val";
+}
+
+# Stands in for a canonical JSON encoder when no JSON module is installed
+sub _dumper_encoder {
+	require Data::Dumper;
+	return bless {}, 'App::Test::Generator::CoverageGuidedFuzzer::DumperEncoder';
+}
+
+sub App::Test::Generator::CoverageGuidedFuzzer::DumperEncoder::encode {
+	my (undef, $val) = @_;
+	no warnings 'once';
+	local $Data::Dumper::Indent = 0;
+	local $Data::Dumper::Sortkeys = 1;
+	local $Data::Dumper::Terse = 1;
+	local $Data::Dumper::Useqq = 1;
+	return Data::Dumper::Dumper($val);
 }
 
 # --------------------------------------------------
@@ -2115,10 +2154,13 @@ C<#> is the number of items in a list or set.
 
     path? = undef          ⇒ croak 'path required'
     path? cannot be read   ⇒ croak 'Cannot read corpus from ...'
+    path? is JSON but not [ corpus ↦ seq OBJECT ]
+                           ⇒ croak 'Corpus file ... is not a fuzzing corpus'
 
 =head2 minimize_corpus
 
-    fp(v) == the canonical JSON text of v   (the "fingerprint")
+    fp(v) == the canonical JSON text of v   (the "fingerprint");
+             Data::Dumper text with sorted keys when no JSON module loads
 
     ┌─ MinimizeCorpus ──────────────────────────────────
     │ Δ Fuzzer

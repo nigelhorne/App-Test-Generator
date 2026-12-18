@@ -96,6 +96,29 @@ Revision history for App-Test-Generator
 	  documents its "invariant violation" instead of an `unknown` it never
 	  returned; Mutation::Feedback no longer claims to croak when no survivor
 	  matches `module`
+	- t/integration.t tests whole workflows with optional modules missing
+	  (every combination of Devel::Cover, JSON::MaybeXS and JSON; of
+	  Type::Params and BSD::Resource in the signature_for process), with
+	  directories that refuse access, and with hung or broken upstreams.
+	  This found the bugs below
+	- SchemaExtractor with allow_signature_exec no longer dies when the
+	  signature_for process takes more than three seconds: the process is
+	  stopped and the types come from the POD and code, as for any other
+	  failure of that process.  The process used to be left running
+	- A file inside a directory that cannot be searched is reported as
+	  unreadable, with the reason, instead of as missing, by
+	  SchemaExtractor, Mutator, PodExampleExtractor and Mutation::Feedback
+	- CoverageGuidedFuzzer->load_corpus refuses a JSON file that is not a
+	  corpus with "Corpus file PATH is not a fuzzing corpus" and loads
+	  nothing from it; it used to die with a Perl error after loading part
+	  of the file.  minimize_corpus works when no JSON module is installed
+	- Mutation::Feedback refuses a report whose `survived` is not a list of
+	  hashes when it is created, instead of dying later with a Perl error
+	- App::Test::Generator->generate gives "Failed to load schema from
+	  FILE" for an empty schema file, one with only comments, and one
+	  whose top level is a list or a single value, as documented, instead
+	  of "At least one of function and module must be defined"
+	- Test::Permissions is a test requirement
 	- File-handle detection ignores string literals, so prose such as
 	  `croak "cannot read $file"` is not taken as a filehandle use.
 	  `File::Spec->catdir` and `make_path` make a parameter a directory.

@@ -83,9 +83,10 @@ line of the path respectively.
 =head3 Side effects
 
 Writes the paths to F<$out_dir/REL.lcsaj/BASE.lcsaj.json>, creating the
-directories it needs.  C<REL> is C<$file>'s path after its last F<lib/>
-(just its base name when there is no F<lib/>, or when the path is absolute
-or holds C<..>), and C<BASE> is its base name.  Paths without a start or
+directories it needs.  C<REL> is C<$file>'s path after its last F<lib/>,
+so F</src/Dist/lib/My/Mod.pm> gives F<My/Mod.pm>.  When C<$file> has no
+F<lib/> directory, or what follows it holds C<..>, C<REL> is just the base
+name.  C<BASE> is the base name.  Paths without a start or
 end, and repeated paths, are left out of the file but not out of the
 returned list.
 

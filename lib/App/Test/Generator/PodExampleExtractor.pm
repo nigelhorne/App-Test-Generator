@@ -126,6 +126,10 @@ C<file> was not supplied.
 
 C<file> was supplied but the path does not exist on disk.
 
+=item C<Cannot read $path: REASON>
+
+The file may exist, but a directory on the way to it cannot be searched.
+
 =back
 
 =head3 API SPECIFICATION
@@ -145,7 +149,11 @@ The mathematical description is in L</FORMAL SPECIFICATION>.
 sub new {
 	my ($class, %args) = @_;
 	croak 'file is required'          unless defined $args{file};
-	croak "File not found: $args{file}" unless -f $args{file};
+	local $! = 0;
+	unless(-f $args{file}) {
+		croak "Cannot read $args{file}: $!" if $!{EACCES};
+		croak "File not found: $args{file}";
+	}
 	return bless { file => $args{file} }, $class;
 }
 

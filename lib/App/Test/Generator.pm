@@ -1891,7 +1891,9 @@ The schema file does not exist or cannot be read.
 
 =item C<Failed to load schema from FILE>
 
-The schema file could not be parsed into a hash.
+The schema file could not be parsed into a hash.  An empty file, one that
+holds only comments, and one whose top level is a list or a single value
+give this message.
 
 =item C<At least one of function and module must be defined>
 
@@ -2743,7 +2745,10 @@ sub _load_schema {
 		config_file  => $schema_file,
 		no_fixate    => 1,
 	)) {
-		if($schema = $schema->all()) {
+		# A file that is not a YAML or JSON mapping is read line by line, so
+		# it gives a hash with nothing but Config::Abstraction's own key
+		$schema = $schema->all();
+		if(ref($schema) eq 'HASH' && grep { $_ ne 'config_path' && $_ ne '---' } keys %{$schema}) {
 			# Detect legacy Perl config files by the presence of
 			# variable declaration keys — these are no longer supported
 			if(exists($schema->{$LEGACY_PERL_KEY_1}) ||

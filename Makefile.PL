@@ -98,6 +98,7 @@ WriteMakefile(
 		'Test::Memory::Cycle' => 0,
 		'Test::Mockingbird' => 0.10,
 		'Test::Needs' => 0,
+		'Test::Permissions' => 0,
 		'Test::Which' => 0,
 		'Test::Without::Module' => 0,
 	}, dist => $dist,

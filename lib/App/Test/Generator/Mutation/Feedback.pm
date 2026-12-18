@@ -119,7 +119,8 @@ The name given is not a plain file.
 
 =item C<Cannot read mutation_results 'FILE': REASON>
 
-The file exists but could not be opened.
+The file exists but could not be opened, or a directory on the way to it
+cannot be searched.
 
 =item C<mutation_results 'FILE' is not valid JSON: REASON>
 
@@ -128,6 +129,10 @@ The file is not JSON.
 =item C<mutation_results must decode to a hashref>
 
 The file, or the reference given, is not a hash.
+
+=item C<mutation_results 'survived' must be a list of hashes>
+
+The C<survived> entry is not a list, or one of its entries is not a hash.
 
 =back
 
@@ -302,8 +307,9 @@ sub new {
 
 	my $results = $args{mutation_results};
 	if(!ref($results)) {
+		local $! = 0;
 		croak "mutation_results '$results' does not exist"
-			unless -f $results;
+			unless -f $results || $!{EACCES};
 
 		open(my $fh, '<', $results)
 			or croak "Cannot read mutation_results '$results': $!";
@@ -317,6 +323,10 @@ sub new {
 
 	croak 'mutation_results must decode to a hashref'
 		unless ref($results) eq 'HASH';
+
+	my $survived = $results->{survived} // [];
+	croak "mutation_results 'survived' must be a list of hashes"
+		if ref($survived) ne 'ARRAY' || grep { ref($_) ne 'HASH' } @{$survived};
 
 	return bless {
 		results     => $results,

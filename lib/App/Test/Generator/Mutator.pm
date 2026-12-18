@@ -191,6 +191,10 @@ C<file> was not supplied.
 
 C<file> was supplied but does not exist on disk.
 
+=item C<< cannot read PATH: REASON >>
+
+The file may exist, but a directory on the way to it cannot be searched.
+
 =back
 
 The mathematical description is in L</FORMAL SPECIFICATION>.
@@ -202,7 +206,11 @@ sub new {
 
 	# file is required and must exist on disk
 	croak $ERR_FILE_REQUIRED unless defined $args{file};
-	croak "file not found: $args{file}" unless -f $args{file};
+	local $! = 0;
+	unless(-f $args{file}) {
+		croak "cannot read $args{file}: $!" if $!{EACCES};
+		croak "file not found: $args{file}";
+	}
 
 	return bless {
 		file           => $args{file},
@@ -928,6 +936,8 @@ E<0x039E> means "this call does not change the object".
     └───────────────────────────────────────────────────
 
     file? = undef                  ⇒ croak 'file required'
+    file? is in a directory that cannot be searched
+                                   ⇒ croak 'cannot read ' ⁀ file? ⁀ ': ...'
     file? is not an existing file  ⇒ croak 'file not found: ' ⁀ file?
 
 =head2 generate_mutants
