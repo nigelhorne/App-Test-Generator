@@ -5,6 +5,7 @@ use Test::Most;
 use IPC::Run3;
 use JSON::MaybeXS ();
 use File::Temp qw(tempdir);
+use Config;
 use File::Spec;
 use FindBin;
 
@@ -519,5 +520,48 @@ SKIP: {
 	is($now, $source, 'and the original file is restored');
 }
 
+# prove must be run by the perl running the script.  A CPAN smoker
+# (FreeBSD, perl 5.40.4, 0.54) had another perl's prove first on PATH;
+# that perl had no Test::Most, so the baseline failed.  A decoy prove
+# first on PATH must never run.
+SKIP: {
+	skip 'the decoy prove is a shell script', 3 if $^O eq 'MSWin32';
+
+	my $rdir = tempdir(CLEANUP => 1);
+	my $bin  = File::Spec->catdir($rdir, 'decoy');
+	for my $d ($bin, map { File::Spec->catdir($rdir, @{$_}) } [ 'blib' ], [ 'blib', 'lib' ], [ 'blib', 'arch' ], [ 'lib' ], [ 't' ]) {
+		mkdir $d or die "mkdir $d: $!";
+	}
+
+	my $marker = File::Spec->catfile($rdir, 'decoy-ran');
+	my $decoy  = File::Spec->catfile($bin, 'prove');
+	{
+		open my $fh, '>', $decoy or die $!;
+		print $fh "#!/bin/sh\ntouch '$marker'\nexit 1\n";
+		close $fh or die $!;
+	}
+	chmod 0755, $decoy or die "chmod $decoy: $!";
+
+	{ open my $fh, '>', File::Spec->catfile($rdir, 'lib', 'Pos.pm') or die $!; print $fh "package Pos;\nsub pos_ok { return \$_[0] > 0 ? 1 : 0 }\n1;\n"; }
+	{ open my $fh, '>', File::Spec->catfile($rdir, 't', 'pos.t') or die $!; print $fh "use Test::Most; require Pos; is(Pos::pos_ok(1), 1); is(Pos::pos_ok(0), 0); done_testing;\n"; }
+
+	my ($stdout, $stderr);
+	chdir $rdir or die "chdir $rdir: $!";
+	{
+		local $ENV{PATH} = join($Config::Config{path_sep}, $bin, $ENV{PATH});
+		run3(
+			[ $^X, '-I', File::Spec->catdir($orig_cwd, 'lib'), $script,
+				'--file', File::Spec->catfile('lib', 'Pos.pm'), '--lib', 'lib', '--tests', 't' ],
+			\undef, \$stdout, \$stderr,
+		);
+	}
+	my $status = $?;
+	chdir $orig_cwd or die "chdir $orig_cwd: $!";
+
+	ok(!-e $marker, 'the prove first on PATH is not run');
+	is($status, 0, 'the baseline passes under the perl running the script')
+		or diag("stdout:\n$stdout\nstderr:\n$stderr");
+	like($stdout, qr/^Killed: [1-9]/m, 'and mutants are run and killed');
+}
 
 done_testing();

@@ -2,6 +2,10 @@ Revision history for App-Test-Generator
 
 0.55
 	[Bug fixes]
+	- test-generator-mutate runs prove with the perl that runs it
+	  ($^X -MApp::Prove), not the first prove on PATH.  A smoker whose PATH
+	  held another perl's prove failed the baseline with "Can't locate
+	  Test/Most.pm" (CPAN Testers report 792142ae-f658-11f1-b5b5-b40d6e8775ea)
 	- CoverageGuidedFuzzer::save_corpus takes an exclusive flock and only
 	  then empties the file, and load_corpus takes a shared one, so a
 	  reader no longer sees a half-written corpus.  Either croaks at once

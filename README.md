@@ -501,6 +501,12 @@ matches a regex pattern (default: 5)
     opens on first use, and is not reported.  A later call that opens the same
     target again is.
 
+- `test_extra_argument`, assert a routine called by position ignores a
+ surplus argument (default: 1)
+
+    `extract-schemas` sets it to 0 when the routine has a signature without a
+    slurpy `@rest` or `%options`, because Perl itself rejects the call.
+
 - `check_accessors`, assert an accessor leaves the object it was called
  on alone (default: 1)
 
@@ -1600,6 +1606,75 @@ Existing constraints are never replaced.  See
 Always 1.  The test source itself is written to `output_file`, or printed
 on STDOUT when no output file is given; it is not returned.
 
+#### Messages
+
+These are the messages most often met.  The schema checks have more, each
+naming the parameter and the key that is wrong.
+
+- `Usage: generate(schema_file [, outfile])`
+
+    `generate` was called with no arguments, or with an undefined schema file.
+
+- `App::Test::Generator: _load_schema(FILE): REASON`
+
+    The schema file does not exist or cannot be read.
+
+- `Schema FILE contains a circular reference`, `Schema contains a circular reference`
+
+    The schema file (through a YAML alias such as `&a` ... `*a`), or the
+    `schema` hashref, holds a hash or list inside itself.  The test that would
+    be written for it could not be compiled.  A value shared by two keys is
+    accepted.
+
+- `Schema FILE is not valid UTF-8`
+
+    The schema file is YAML that holds bytes which are not UTF-8 (for example a
+    file saved as Latin-1).  Save it as UTF-8.
+
+- `Failed to load schema from FILE`
+
+    The schema file could not be parsed into a hash.  An empty file, one that
+    holds only comments, and one whose top level is a list or a single value
+    give this message.
+
+- `At least one of function and module must be defined`
+
+    The schema names neither the routine nor the module to test.
+
+- `Missing type for parameter 'NAME'`
+
+    An `input` parameter has no `type`.
+
+- `Invalid type 'TYPE' for parameter 'NAME'`
+
+    `type` is not one of the supported types.
+
+- `Duplicate position N for parameters 'A' and 'B'`
+
+    Two parameters claim the same `position`.
+
+- `NAME: has both enum and memberof`
+
+    A parameter may list its values with one of these keys, not both.
+
+- `unknown config setting 'KEY'`
+
+    The `config` section has a key that is not recognised.
+
+- `App::Test::Generator: function 'NAME' is not a valid Perl identifier`
+
+    A module, function or similar name that is written into the test is not a
+    Perl name.  The same message names `module` and the other keys.
+
+- `Cannot open FILE: REASON`
+
+    The output file could not be created.
+
+- `Cannot write FILE: REASON`
+
+    The output file was opened but the test could not be written to it in
+    full (for example a full disk).  Nothing is printed to `STDOUT`.
+
 The mathematical description is in ["FORMAL SPECIFICATION"](#formal-specification).
 
 ### Render\_Fallback
@@ -1801,6 +1876,131 @@ mixed-value hashes and only want the arrayref entries rendered.
 
 The mathematical description is in ["FORMAL SPECIFICATION"](#formal-specification).
 
+### Q\_Wrap
+
+Write a string as a Perl literal that evaluates back to the same string,
+in the most readable form available.
+
+```perl
+my $literal = App::Test::Generator::q_wrap(q{it's {here}});
+# q(it's {here})
+```
+
+#### Purpose
+
+Used when writing test descriptions and edge-case lists into a generated
+test file, where the literal should read well.
+
+#### Arguments
+
+- `$s`
+
+    The string to quote.  May be `undef`.  Must not be a reference.
+
+#### Returns
+
+A string of Perl source.  The first bracket pair (`{}`, `()`, `[]`,
+`<>`) that does not appear in `$s` gives `q{...}`; failing that, the
+first of `~ ! % ^ = + : , ; | / #` that does not appear gives `q~...~`.
+A string containing a backslash, or one that uses every delimiter, is
+written as a single-quoted literal with `\` and `'` escaped.  `undef`
+gives `''`, an empty literal (use ["perl\_quote"](#perl_quote) for the word `undef`).
+
+#### Side Effects
+
+None.
+
+#### Usage Example
+
+```perl
+my $code = 'ok($result, ' . App::Test::Generator::q_wrap($description) . ');';
+```
+
+#### Messages
+
+- `q_wrap: argument must be a plain string, not a reference`
+
+    `$s` is a reference.
+
+#### Api Specification
+
+##### Input
+
+```perl
+{ s => { type => 'string', optional => 1 } }
+```
+
+##### Output
+
+```perl
+{ type => 'string' }
+```
+
+The mathematical description is in ["FORMAL SPECIFICATION"](#formal-specification).
+
+### Perl\_Sq
+
+Escape a string for use between the quotes of a Perl string literal.
+
+```perl
+my $body = App::Test::Generator::perl_sq("it's");
+# it\'s
+```
+
+#### Purpose
+
+Used by ["perl\_quote"](#perl_quote) to build a single-quoted literal, and by callers that
+supply their own quotes.
+
+#### Arguments
+
+- `$s`
+
+    The string to escape.  May be `undef`.  Must not be a reference.
+
+#### Returns
+
+`$s` with `\` and `'` escaped, and newline, carriage return, tab, form
+feed and NUL written as `\n`, `\r`, `\t`, `\f` and `\0`.  `undef`
+gives the empty string.  The quotes themselves are not added.
+
+Inside single quotes the result reads back as `$s` only when `$s` has no
+control characters, since `'\n'` is two characters.  Inside double quotes
+the control characters read back too, but `$`, `@` and `"` are not
+escaped.
+
+#### Side Effects
+
+None.
+
+#### Usage Example
+
+```perl
+my $literal = q{'} . App::Test::Generator::perl_sq($name) . q{'};
+```
+
+#### Messages
+
+- `perl_sq: argument must be a plain string, not a reference`
+
+    `$s` is a reference.
+
+#### Api Specification
+
+##### Input
+
+```perl
+{ s => { type => 'string', optional => 1 } }
+```
+
+##### Output
+
+```perl
+{ type => 'string' }
+```
+
+The mathematical description is in ["FORMAL SPECIFICATION"](#formal-specification).
+
 ### Perl\_Quote
 
 Convert any Perl value into a source-code fragment that reproduces that value
@@ -1917,7 +2117,12 @@ no state schema.  `quote(v)` stands for the result of `perl_quote(v)`.
 └───────────────────────────────────────────────────
 
 no arguments                     ⇒ croak 'Usage: generate(...)'
-output_file? cannot be written   ⇒ croak 'Cannot open ...'
+the schema contains itself       ⇒ croak '... contains a circular reference'
+schema_file? is YAML but not UTF-8
+                                 ⇒ croak 'Schema ... is not valid UTF-8'
+output_file? cannot be created   ⇒ croak 'Cannot open ...'
+output_file? cannot be written in full
+                                 ⇒ croak 'Cannot write ...'
 ```
 
 ### Render\_Fallback
@@ -2002,6 +2207,40 @@ output_file? cannot be written   ⇒ croak 'Cannot open ...'
 └───────────────────────────────────────────────────
 
 nested more than 100 levels deep ⇒ croak 'structure too deeply nested'
+```
+
+### Q\_Wrap
+
+```
+┌─ QWrap ───────────────────────────────────────────
+│ s? : STRING ∪ {undef}
+│ result! : STRING
+├───────────────────────────────────────────────────
+│ pre   s? is not a reference
+│ post  s? = undef ⇒ result! = "''"
+│       s? ≠ undef ⇒ eval(result!) = s?
+│       '\' ∉ s? ∧ (∃ (l, r) ∈ BRACKETS • l ∉ s? ∧ r ∉ s?)
+│           ⇒ result! = 'q' ⁀ l ⁀ s? ⁀ r   for the first such pair
+└───────────────────────────────────────────────────
+
+s? is a reference ⇒ croak 'q_wrap: argument must be a plain string, not a reference'
+```
+
+### Perl\_Sq
+
+```
+┌─ PerlSq ──────────────────────────────────────────
+│ s? : STRING ∪ {undef}
+│ result! : STRING
+├───────────────────────────────────────────────────
+│ pre   s? is not a reference
+│ post  s? = undef ⇒ result! = ''
+│       s? ≠ undef ⇒ result! = s? with \ ↦ \\, ' ↦ \',
+│                     LF ↦ \n, CR ↦ \r, TAB ↦ \t, FF ↦ \f, NUL ↦ \0
+│       s? has no control characters ⇒ eval("'" ⁀ result! ⁀ "'") = s?
+└───────────────────────────────────────────────────
+
+s? is a reference ⇒ croak 'perl_sq: argument must be a plain string, not a reference'
 ```
 
 ## State Diagram
