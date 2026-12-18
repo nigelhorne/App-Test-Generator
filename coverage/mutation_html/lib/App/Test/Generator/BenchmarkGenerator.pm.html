@@ -294,9 +294,9 @@ a.intra-dot:hover { color: #7700bb; }
  <a href="Emitter/Perl.pm.html">Next ➡</a></div><div class='summary'>
 <strong>Structural Coverage (Approximate)</strong><p>
 TER1 (Statement): 100.00%<br>
-TER2 (Branch): 96.88%<br>
-TER3 (LCSAJ): 100.0% (8/8)<br>
-Approximate LCSAJ segments: 65<br>
+TER2 (Branch): 97.14%<br>
+TER3 (LCSAJ): 100.0% (9/9)<br>
+Approximate LCSAJ segments: 71<br>
 </div>
 
     <div class="legend">
@@ -642,7 +642,7 @@ Approximate LCSAJ segments: 65<br>
 </span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  301: 	}
 </span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">302 → 322 → 326</span></span>  302: 	croak(&quot;BenchmarkGenerator: function &#39;$function&#39; is not a valid Perl identifier&quot;)
 </span><span class="">  303: 		unless $function =~ /^[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*\z/;
-</span><span class="">  304: 	my $has_new  = exists $schema-&gt;{new};
+</span><span class="">  304: 	my $has_new  = exists($schema-&gt;{new}) &amp;&amp; ($module ne &#39;builtin&#39;);
 </span><span class="">  305: 	my %input    = %{ _hash_or_empty($schema-&gt;{input}) };
 </span><span class="">  306: 	my %xforms   = %{ _hash_or_empty($schema-&gt;{transforms}) };
 </span><span class="">  307: 
@@ -722,7 +722,7 @@ Approximate LCSAJ segments: 65<br>
 </span><span class="">  381: #             an anonymous sub in a cmpthese() call.
 </span><span class="">  382: # --------------------------------------------------
 </span><span class="">  383: sub _build_call {
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">384 → 391 → 414</span></span>  384: 	my ($module, $function, $has_new, $input) = @_;
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">384 → 391 → 417</span></span>  384: 	my ($module, $function, $has_new, $input) = @_;
 </span><span class="">  385: 
 </span><span class="">  386: 	# ref() guard: dereferencing an undef spec here would autovivify
 </span><span class="">  387: 	# it into {} inside the caller&#39;s schema.
@@ -744,392 +744,404 @@ Approximate LCSAJ segments: 65<br>
 </span><span class="">  403: 		$call = $has_new ? &quot;\$obj-&gt;$function($args)&quot;
 </span><span class="">  404: 		                 : ($module eq &#39;builtin&#39; ? &quot;$function($args)&quot;
 </span><span class="">  405: 		                                         : &quot;${module}::$function($args)&quot;);
-</span><span class="">  406: 	} else {
-</span><span class="">  407: 		my @pairs = map { _quote_key($_) . &#39; =&gt; &#39; . _representative_value($input-&gt;{$_}) }
-</span><span class="">  408: 		            sort keys %$input;
-</span><span class="">  409: 		my $args = join(&#39;, &#39;, @pairs);
-</span><span class="">  410: 		$call = $has_new ? &quot;\$obj-&gt;$function($args)&quot;
-</span><span class="">  411: 		                 : &quot;${module}::$function($args)&quot;;
-</span><span class="">  412: 	}
-</span><span class="">  413: 
-</span><span class="">  414: 	return $call;
-</span><span class="">  415: }
+</span><span class="">  406: 	} elsif(!$has_new &amp;&amp; ($module eq &#39;builtin&#39;)) {
+</span><span class="">  407: 		# A built-in takes no named arguments
+</span><span class="">  408: 		$call = &quot;$function(&quot; . join(&#39;, &#39;, map { _representative_value($input-&gt;{$_}) } sort keys %$input) . &#39;)&#39;;
+</span><span class="">  409: 	} else {
+</span><span class="">  410: 		my @pairs = map { _quote_key($_) . &#39; =&gt; &#39; . _representative_value($input-&gt;{$_}) }
+</span><span class="">  411: 		            sort keys %$input;
+</span><span class="">  412: 		my $args = join(&#39;, &#39;, @pairs);
+</span><span class="">  413: 		$call = $has_new ? &quot;\$obj-&gt;$function($args)&quot;
+</span><span class="">  414: 		                 : &quot;${module}::$function($args)&quot;;
+</span><span class="">  415: 	}
 </span><span class="">  416: 
-</span><span class="">  417: # --------------------------------------------------
-</span><span class="">  418: # _representative_value
-</span><span class="">  419: #
-</span><span class="">  420: # Purpose:    Return a Perl literal string that is a plausible representative
-</span><span class="">  421: #             value for a parameter given its schema spec.  The choice is
-</span><span class="">  422: #             informed by type, min, max, and enum constraints.
-</span><span class="">  423: #
-</span><span class="">  424: # Entry:      $spec - hashref with at minimum a &#39;type&#39; key
-</span><span class="">  425: #
-</span><span class="">  426: # Exit:       Returns a Perl literal string (e.g. &#39;42&#39;, &quot;&#39;hello&#39;&quot;, &#39;undef&#39;).
-</span><span class="">  427: # --------------------------------------------------
-</span><span class="">  428: sub _representative_value {
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">429 → 435 → 456</span></span>  429: 	my ($spec) = @_;
-</span><span class="">  430: 	return &#39;undef&#39; unless defined $spec;
-</span><span class="">  431: 	$spec = {} unless ref($spec) eq &#39;HASH&#39;;
-</span><span class="">  432: 
-</span><span class="">  433: 	my $type = lc($spec-&gt;{type} // &#39;string&#39;);
-</span><span class="">  434: 
-</span><span class="">  435: 	if($type eq &#39;number&#39; || $type eq &#39;integer&#39; || $type eq &#39;float&#39;) {
-</span><span class="">  436: 		my $min = $spec-&gt;{min};
-</span><span class="">  437: 		# sample_max caps the value chosen for a work factor (a PBKDF2 round
-</span><span class="">  438: 		# count at the documented maximum takes minutes per call); max stays
-</span><span class="">  439: 		# the bound when the parameter documents no sample_max.
-</span><span class="">  440: 		my $max = defined($spec-&gt;{sample_max}) ? $spec-&gt;{sample_max} : $spec-&gt;{max};
-</span><span class="">  441: 		my $default = $TYPE_DEFAULTS{$type} // 42;
-</span><span class="">  442: 		if(defined $min &amp;&amp; looks_like_number($min) &amp;&amp; defined $max &amp;&amp; looks_like_number($max)) {
-</span><span class="">  443: 			return int(($min + $max) / 2);
-</span><span class="">  444: 		}
-</span><span class="">  445: 		if(defined $min &amp;&amp; looks_like_number($min)) {
-</span><span class="">  446: 			# pick the type default if it already satisfies &gt;= min, else min+1
-</span><span class="">  447: 			return $default &gt; $min ? $default : $min + 1;
-</span><span class="">  448: 		}
-</span><span class="">  449: 		if(defined $max &amp;&amp; looks_like_number($max)) {
-</span><span class="">  450: 			# pick the type default if it already satisfies &lt;= max, else max-1
-</span><span class="">  451: 			return $default &lt; $max ? $default : $max - 1;
-</span><span class="">  452: 		}
-</span><span class="">  453: 		return $default;
-</span><span class="">  454: 	}
-</span><span class="">  455: 
-</span><span class="">  456: 	return $TYPE_DEFAULTS{$type} // &quot;&#39;value&#39;&quot;;
-</span><span class="">  457: }
-</span><span class="">  458: 
-</span><span class="">  459: # --------------------------------------------------
-</span><span class="">  460: # _quote_value
-</span><span class="">  461: #
-</span><span class="">  462: # Purpose:    Quote a scalar value for use in generated Perl source.
-</span><span class="">  463: #
-</span><span class="">  464: # Entry:      $v - undef, number, string, arrayref or hashref
-</span><span class="">  465: #
-</span><span class="">  466: # Exit:       Returns a Perl literal string.
-</span><span class="">  467: #             Croaks on any other kind of reference.
-</span><span class="">  468: # --------------------------------------------------
-</span><span class="">  469: sub _quote_value {
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">470 → 473 → 482</span></span>  470: 	my ($v) = @_;
-</span><span class="">  471: 	return &#39;undef&#39; unless defined $v;
-</span><span class="">  472: 
-</span><span class="">  473: 	if(my $type = ref $v) {
-</span><span class="">  474: 		croak &quot;BenchmarkGenerator: cannot write a $type reference as a literal&quot;
-</span><span class="">  475: 			unless $type eq &#39;HASH&#39; || $type eq &#39;ARRAY&#39;;
-</span><span class="">  476: 		local $Data::Dumper::Terse    = 1;
-</span><span class="">  477: 		local $Data::Dumper::Indent   = 0;
-</span><span class="">  478: 		local $Data::Dumper::Sortkeys = 1;
-</span><span class="">  479: 		return Data::Dumper::Dumper($v);
-</span><span class="">  480: 	}
-</span><span class="">  481: 
-</span><span class="">  482: 	return $v if $v =~ $NUMERIC_LITERAL_RE;
-</span><span class="">  483: 	return _quote_string($v);
-</span><span class="">  484: }
-</span><span class="">  485: 
-</span><span class="">  486: # --------------------------------------------------
-</span><span class="">  487: # _quote_string
-</span><span class="">  488: #
-</span><span class="">  489: # Purpose:    Single-quote a string for generated Perl source.
-</span><span class="">  490: #
-</span><span class="">  491: # Entry:      $s - defined string
-</span><span class="">  492: #
-</span><span class="">  493: # Exit:       Returns the quoted literal.
-</span><span class="">  494: # --------------------------------------------------
-</span><span class="">  495: sub _quote_string {
-</span><span class="">  496: 	my ($s) = @_;
-</span><span class="">  497: 	(my $escaped = $s) =~ s/([\\&#39;])/\\$1/g;
-</span><span class="">  498: 	return &quot;&#39;$escaped&#39;&quot;;
-</span><span class="">  499: }
-</span><span class="">  500: 
-</span><span class="">  501: # --------------------------------------------------
-</span><span class="">  502: # _quote_key
-</span><span class="">  503: #
-</span><span class="">  504: # Purpose:    Render a hash key for the left side of &#39;=&gt;&#39;.
-</span><span class="">  505: #
-</span><span class="">  506: # Entry:      $key - parameter or constructor argument name
-</span><span class="">  507: #
-</span><span class="">  508: # Exit:       Returns the name unchanged when it is a plain
-</span><span class="">  509: #             identifier, otherwise a quoted literal.
-</span><span class="">  510: # --------------------------------------------------
-</span><span class="">  511: sub _quote_key {
-</span><span class="">  512: 	my ($key) = @_;
-</span><span class="">  513: 	return $key =~ $BAREWORD_RE ? $key : _quote_string($key);
-</span><span class="">  514: }
-</span><span class="">  515: 
-</span><span class="">  516: # --------------------------------------------------
-</span><span class="">  517: # _hash_or_empty
-</span><span class="">  518: #
-</span><span class="">  519: # Purpose:    Read a schema section that should be a hashref.
-</span><span class="">  520: #
-</span><span class="">  521: # Entry:      $v - any value
-</span><span class="">  522: #
-</span><span class="">  523: # Exit:       Returns $v when it is a hashref, else a new
-</span><span class="">  524: #             empty hashref.
-</span><span class="">  525: #
-</span><span class="">  526: # Notes:      ATG schemas write &quot;no input&quot; as the string
-</span><span class="">  527: #             &#39;undef&#39; (input: undef), which is not a hashref.
+</span><span class="">  417: 	return $call;
+</span><span class="">  418: }
+</span><span class="">  419: 
+</span><span class="">  420: # --------------------------------------------------
+</span><span class="">  421: # _representative_value
+</span><span class="">  422: #
+</span><span class="">  423: # Purpose:    Return a Perl literal string that is a plausible representative
+</span><span class="">  424: #             value for a parameter given its schema spec.  The choice is
+</span><span class="">  425: #             informed by type, min, max, and enum constraints.
+</span><span class="">  426: #
+</span><span class="">  427: # Entry:      $spec - hashref with at minimum a &#39;type&#39; key
+</span><span class="">  428: #
+</span><span class="">  429: # Exit:       Returns a Perl literal string (e.g. &#39;42&#39;, &quot;&#39;hello&#39;&quot;, &#39;undef&#39;).
+</span><span class="">  430: # --------------------------------------------------
+</span><span class="">  431: sub _representative_value {
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">432 → 439 → 443</span></span>  432: 	my ($spec) = @_;
+</span><span class="">  433: 	return &#39;undef&#39; unless defined $spec;
+</span><span class="">  434: 	$spec = {} unless ref($spec) eq &#39;HASH&#39;;
+</span><span class="">  435: 
+</span><span class="">  436: 	my $type = lc($spec-&gt;{type} // &#39;string&#39;);
+</span><span class="">  437: 
+</span><span class="">  438: 	# A hash slice in list context would add the keys to the caller&#39;s schema
+</span><span class="">  439: 	for my $list (map { $spec-&gt;{$_} } grep { exists $spec-&gt;{$_} } qw(memberof enum)) {
+</span><span class="">  440: 		return _quote_value($list-&gt;[0]) if (ref($list) eq &#39;ARRAY&#39;) &amp;&amp; @{$list};
+</span><span class="">  441: 	}
+</span><span class="">  442: 
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">443 → 443 → 468</span></span>  443: 	if($type eq &#39;number&#39; || $type eq &#39;integer&#39; || $type eq &#39;float&#39;) {
+</span><span class="">  444: 		my $min = $spec-&gt;{min};
+</span><span class="">  445: 		# sample_max caps the value chosen for a work factor (a PBKDF2 round
+</span><span class="">  446: 		# count at the documented maximum takes minutes per call); max stays
+</span><span class="">  447: 		# the bound when the parameter documents no sample_max.
+</span><span class="">  448: 		my $max = defined($spec-&gt;{sample_max}) ? $spec-&gt;{sample_max} : $spec-&gt;{max};
+</span><span class="">  449: 		my $default = $TYPE_DEFAULTS{$type} // 42;
+</span><span class="">  450: 		if(defined $min &amp;&amp; looks_like_number($min) &amp;&amp; defined $max &amp;&amp; looks_like_number($max)) {
+</span><span class="">  451: 			my $middle = ($min + $max) / 2;
+</span><span class="">  452: 			my $whole = int($middle);
+</span><span class="">  453: 			# Between 0.2 and 0.8 the whole part of the midpoint is
+</span><span class="">  454: 			# outside the range
+</span><span class="">  455: 			return (($whole &gt;= $min) &amp;&amp; ($whole &lt;= $max)) ? $whole : $middle;
+</span><span class="">  456: 		}
+</span><span class="">  457: 		if(defined $min &amp;&amp; looks_like_number($min)) {
+</span><span class="">  458: 			# pick the type default if it already satisfies &gt;= min, else min+1
+</span><span class="">  459: 			return $default &gt; $min ? $default : $min + 1;
+</span><span class="">  460: 		}
+</span><span class="">  461: 		if(defined $max &amp;&amp; looks_like_number($max)) {
+</span><span class="">  462: 			# pick the type default if it already satisfies &lt;= max, else max-1
+</span><span class="">  463: 			return $default &lt; $max ? $default : $max - 1;
+</span><span class="">  464: 		}
+</span><span class="">  465: 		return $default;
+</span><span class="">  466: 	}
+</span><span class="">  467: 
+</span><span class="">  468: 	return $TYPE_DEFAULTS{$type} // &quot;&#39;value&#39;&quot;;
+</span><span class="">  469: }
+</span><span class="">  470: 
+</span><span class="">  471: # --------------------------------------------------
+</span><span class="">  472: # _quote_value
+</span><span class="">  473: #
+</span><span class="">  474: # Purpose:    Quote a scalar value for use in generated Perl source.
+</span><span class="">  475: #
+</span><span class="">  476: # Entry:      $v - undef, number, string, arrayref or hashref
+</span><span class="">  477: #
+</span><span class="">  478: # Exit:       Returns a Perl literal string.
+</span><span class="">  479: #             Croaks on any other kind of reference.
+</span><span class="">  480: # --------------------------------------------------
+</span><span class="">  481: sub _quote_value {
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">482 → 485 → 494</span></span>  482: 	my ($v) = @_;
+</span><span class="">  483: 	return &#39;undef&#39; unless defined $v;
+</span><span class="">  484: 
+</span><span class="">  485: 	if(my $type = ref $v) {
+</span><span class="">  486: 		croak &quot;BenchmarkGenerator: cannot write a $type reference as a literal&quot;
+</span><span class="">  487: 			unless $type eq &#39;HASH&#39; || $type eq &#39;ARRAY&#39;;
+</span><span class="">  488: 		local $Data::Dumper::Terse    = 1;
+</span><span class="">  489: 		local $Data::Dumper::Indent   = 0;
+</span><span class="">  490: 		local $Data::Dumper::Sortkeys = 1;
+</span><span class="">  491: 		return Data::Dumper::Dumper($v);
+</span><span class="">  492: 	}
+</span><span class="">  493: 
+</span><span class="">  494: 	return $v if $v =~ $NUMERIC_LITERAL_RE;
+</span><span class="">  495: 	return _quote_string($v);
+</span><span class="">  496: }
+</span><span class="">  497: 
+</span><span class="">  498: # --------------------------------------------------
+</span><span class="">  499: # _quote_string
+</span><span class="">  500: #
+</span><span class="">  501: # Purpose:    Single-quote a string for generated Perl source.
+</span><span class="">  502: #
+</span><span class="">  503: # Entry:      $s - defined string
+</span><span class="">  504: #
+</span><span class="">  505: # Exit:       Returns the quoted literal.
+</span><span class="">  506: # --------------------------------------------------
+</span><span class="">  507: sub _quote_string {
+</span><span class="">  508: 	my ($s) = @_;
+</span><span class="">  509: 	(my $escaped = $s) =~ s/([\\&#39;])/\\$1/g;
+</span><span class="">  510: 	return &quot;&#39;$escaped&#39;&quot;;
+</span><span class="">  511: }
+</span><span class="">  512: 
+</span><span class="">  513: # --------------------------------------------------
+</span><span class="">  514: # _quote_key
+</span><span class="">  515: #
+</span><span class="">  516: # Purpose:    Render a hash key for the left side of &#39;=&gt;&#39;.
+</span><span class="">  517: #
+</span><span class="">  518: # Entry:      $key - parameter or constructor argument name
+</span><span class="">  519: #
+</span><span class="">  520: # Exit:       Returns the name unchanged when it is a plain
+</span><span class="">  521: #             identifier, otherwise a quoted literal.
+</span><span class="">  522: # --------------------------------------------------
+</span><span class="">  523: sub _quote_key {
+</span><span class="">  524: 	my ($key) = @_;
+</span><span class="">  525: 	return $key =~ $BAREWORD_RE ? $key : _quote_string($key);
+</span><span class="">  526: }
+</span><span class="">  527: 
 </span><span class="">  528: # --------------------------------------------------
-</span><span class="">  529: sub _hash_or_empty {
-</span><span class="">  530: 	my ($v) = @_;
-</span><span class="">  531: 	return ref($v) eq &#39;HASH&#39; ? $v : {};
-</span><span class="">  532: }
-</span><span class="">  533: 
-</span><span class="">  534: =head1 COMMON PITFALLS
-</span><span class="">  535: 
-</span><span class="">  536: =over 4
-</span><span class="">  537: 
-</span><span class="">  538: =item Schema missing C&lt;module&gt; or C&lt;function&gt;
-</span><span class="">  539: 
-</span><span class="">  540: C&lt;generate&gt; croaks immediately if either key is absent.  Always ensure the
-</span><span class="">  541: schema has been loaded from a valid ATG YAML file before calling C&lt;generate&gt;.
-</span><span class="">  542: 
-</span><span class="">  543: =item Expecting test-framework output
-</span><span class="">  544: 
-</span><span class="">  545: The generated script uses C&lt;Benchmark::cmpthese&gt; and prints timing results to
-</span><span class="">  546: STDOUT.  It is B&lt;not&gt; a test file and produces no TAP output.  Do not run it
-</span><span class="">  547: with C&lt;prove&gt;.
-</span><span class="">  548: 
-</span><span class="">  549: =item OOP schemas need a C&lt;new:&gt; key
-</span><span class="">  550: 
-</span><span class="">  551: If the function under benchmark is an instance method, the schema must have a
-</span><span class="">  552: C&lt;new:&gt; key (even if its value is an empty hashref C&lt;{}&gt;) so C&lt;generate&gt; emits
-</span><span class="">  553: a C&lt;my $obj = Module-&gt;new(...)&gt; constructor call before the C&lt;cmpthese&gt; block.
-</span><span class="">  554: Without it, the variant calls use C&lt;Module::function(...)&gt; form.
-</span><span class="">  555: 
-</span><span class="">  556: =item Transforms that omit the C&lt;input&gt; key
-</span><span class="">  557: 
-</span><span class="">  558: If a transform&#39;s hashref has no C&lt;input&gt; key, C&lt;generate&gt; falls back to the
-</span><span class="">  559: base schema C&lt;input&gt; spec for that variant.  This is intentional but may
-</span><span class="">  560: produce identical argument lists across variants if you forgot to add per-
-</span><span class="">  561: transform input overrides.
+</span><span class="">  529: # _hash_or_empty
+</span><span class="">  530: #
+</span><span class="">  531: # Purpose:    Read a schema section that should be a hashref.
+</span><span class="">  532: #
+</span><span class="">  533: # Entry:      $v - any value
+</span><span class="">  534: #
+</span><span class="">  535: # Exit:       Returns $v when it is a hashref, else a new
+</span><span class="">  536: #             empty hashref.
+</span><span class="">  537: #
+</span><span class="">  538: # Notes:      ATG schemas write &quot;no input&quot; as the string
+</span><span class="">  539: #             &#39;undef&#39; (input: undef), which is not a hashref.
+</span><span class="">  540: # --------------------------------------------------
+</span><span class="">  541: sub _hash_or_empty {
+</span><span class="">  542: 	my ($v) = @_;
+</span><span class="">  543: 	return ref($v) eq &#39;HASH&#39; ? $v : {};
+</span><span class="">  544: }
+</span><span class="">  545: 
+</span><span class="">  546: =head1 COMMON PITFALLS
+</span><span class="">  547: 
+</span><span class="">  548: =over 4
+</span><span class="">  549: 
+</span><span class="">  550: =item Schema missing C&lt;module&gt; or C&lt;function&gt;
+</span><span class="">  551: 
+</span><span class="">  552: C&lt;generate&gt; croaks immediately if either key is absent.  Always ensure the
+</span><span class="">  553: schema has been loaded from a valid ATG YAML file before calling C&lt;generate&gt;.
+</span><span class="">  554: 
+</span><span class="">  555: =item Expecting test-framework output
+</span><span class="">  556: 
+</span><span class="">  557: The generated script uses C&lt;Benchmark::cmpthese&gt; and prints timing results to
+</span><span class="">  558: STDOUT.  It is B&lt;not&gt; a test file and produces no TAP output.  Do not run it
+</span><span class="">  559: with C&lt;prove&gt;.
+</span><span class="">  560: 
+</span><span class="">  561: =item OOP schemas need a C&lt;new:&gt; key
 </span><span class="">  562: 
-</span><span class="">  563: =item A transform C&lt;input&gt; replaces the base C&lt;input&gt;. It is not merged.
-</span><span class="">  564: 
-</span><span class="">  565: If the base C&lt;input&gt; has the parameters C&lt;a&gt; and C&lt;b&gt;, and a transform
-</span><span class="">  566: C&lt;input&gt; has only C&lt;a&gt;, then that variant is called with C&lt;a&gt; alone.
-</span><span class="">  567: C&lt;b&gt; is not copied from the base.  Repeat every parameter you need inside
-</span><span class="">  568: each transform.
+</span><span class="">  563: If the function under benchmark is an instance method, the schema must have a
+</span><span class="">  564: C&lt;new:&gt; key (even if its value is an empty hashref C&lt;{}&gt;) so C&lt;generate&gt; emits
+</span><span class="">  565: a C&lt;my $obj = Module-&gt;new(...)&gt; constructor call before the C&lt;cmpthese&gt; block.
+</span><span class="">  566: Without it, the variant calls use C&lt;Module::function(...)&gt; form.
+</span><span class="">  567: 
+</span><span class="">  568: =item Transforms that omit the C&lt;input&gt; key
 </span><span class="">  569: 
-</span><span class="">  570: =item Only plain data is allowed under C&lt;new&gt;
-</span><span class="">  571: 
-</span><span class="">  572: A value under C&lt;new&gt; can be a number, a string, C&lt;undef&gt;, an arrayref or
-</span><span class="">  573: a hashref, nested to any depth.  A code reference or an object makes
-</span><span class="">  574: C&lt;generate&gt; croak.
-</span><span class="">  575: 
-</span><span class="">  576: =item How C&lt;undef&gt; is handled
-</span><span class="">  577: 
-</span><span class="">  578: =over 4
-</span><span class="">  579: 
-</span><span class="">  580: =item * C&lt;schema =E&lt;gt&gt; undef&gt; makes C&lt;new&gt; croak with C&lt;schema is required&gt;.
+</span><span class="">  570: If a transform&#39;s hashref has no C&lt;input&gt; key, C&lt;generate&gt; falls back to the
+</span><span class="">  571: base schema C&lt;input&gt; spec for that variant.  This is intentional but may
+</span><span class="">  572: produce identical argument lists across variants if you forgot to add per-
+</span><span class="">  573: transform input overrides.
+</span><span class="">  574: 
+</span><span class="">  575: =item A transform C&lt;input&gt; replaces the base C&lt;input&gt;. It is not merged.
+</span><span class="">  576: 
+</span><span class="">  577: If the base C&lt;input&gt; has the parameters C&lt;a&gt; and C&lt;b&gt;, and a transform
+</span><span class="">  578: C&lt;input&gt; has only C&lt;a&gt;, then that variant is called with C&lt;a&gt; alone.
+</span><span class="">  579: C&lt;b&gt; is not copied from the base.  Repeat every parameter you need inside
+</span><span class="">  580: each transform.
 </span><span class="">  581: 
-</span><span class="">  582: =item * A C&lt;module&gt; or C&lt;function&gt; that is C&lt;undef&gt; makes C&lt;generate&gt; croak.
+</span><span class="">  582: =item Only plain data is allowed under C&lt;new&gt;
 </span><span class="">  583: 
-</span><span class="">  584: =item * A missing or C&lt;undef&gt; C&lt;input&gt; or C&lt;transforms&gt; key means &quot;no
-</span><span class="">  585: parameters&quot; or &quot;no transforms&quot;.  This is safe.
-</span><span class="">  586: 
-</span><span class="">  587: =item * C&lt;new =E&lt;gt&gt; undef&gt; (C&lt;new: ~&gt; in YAML) still counts as &quot;has a
-</span><span class="">  588: constructor&quot;.  The script calls C&lt;&lt; Module-&gt;new() &gt;&gt; with no arguments.
+</span><span class="">  584: A value under C&lt;new&gt; can be a number, a string, C&lt;undef&gt;, an arrayref or
+</span><span class="">  585: a hashref, nested to any depth.  A code reference or an object makes
+</span><span class="">  586: C&lt;generate&gt; croak.
+</span><span class="">  587: 
+</span><span class="">  588: =item How C&lt;undef&gt; is handled
 </span><span class="">  589: 
-</span><span class="">  590: =item * An C&lt;undef&gt; value B&lt;inside&gt; C&lt;new&gt; is written as the Perl word C&lt;undef&gt;.
+</span><span class="">  590: =over 4
 </span><span class="">  591: 
-</span><span class="">  592: =item * A parameter whose specification is C&lt;undef&gt; is passed as the
-</span><span class="">  593: Perl word C&lt;undef&gt;.
-</span><span class="">  594: 
-</span><span class="">  595: =back
-</span><span class="">  596: 
-</span><span class="">  597: =item The text C&lt;undef&gt; means &quot;no input&quot;
+</span><span class="">  592: =item * C&lt;schema =E&lt;gt&gt; undef&gt; makes C&lt;new&gt; croak with C&lt;schema is required&gt;.
+</span><span class="">  593: 
+</span><span class="">  594: =item * A C&lt;module&gt; or C&lt;function&gt; that is C&lt;undef&gt; makes C&lt;generate&gt; croak.
+</span><span class="">  595: 
+</span><span class="">  596: =item * A missing or C&lt;undef&gt; C&lt;input&gt; or C&lt;transforms&gt; key means &quot;no
+</span><span class="">  597: parameters&quot; or &quot;no transforms&quot;.  This is safe.
 </span><span class="">  598: 
-</span><span class="">  599: Some ATG schema files contain C&lt;input: undef&gt;.  YAML reads this as the
-</span><span class="">  600: five-letter string C&lt;&quot;undef&quot;&gt;.  C&lt;generate&gt; treats that string, and any
-</span><span class="">  601: other C&lt;input&gt; or C&lt;transforms&gt; value that is not a hashref, as &quot;no
-</span><span class="">  602: parameters&quot;.  Inside a transform, C&lt;input: undef&gt; gives a call with no
-</span><span class="">  603: arguments; it does B&lt;not&gt; fall back to the base C&lt;input&gt;.
-</span><span class="">  604: 
-</span><span class="">  605: =item Names that are not plain words are quoted for you
+</span><span class="">  599: =item * C&lt;new =E&lt;gt&gt; undef&gt; (C&lt;new: ~&gt; in YAML) still counts as &quot;has a
+</span><span class="">  600: constructor&quot;.  The script calls C&lt;&lt; Module-&gt;new() &gt;&gt; with no arguments.
+</span><span class="">  601: 
+</span><span class="">  602: =item * An C&lt;undef&gt; value B&lt;inside&gt; C&lt;new&gt; is written as the Perl word C&lt;undef&gt;.
+</span><span class="">  603: 
+</span><span class="">  604: =item * A parameter whose specification is C&lt;undef&gt; is passed as the
+</span><span class="">  605: Perl word C&lt;undef&gt;.
 </span><span class="">  606: 
-</span><span class="">  607: Transform names, parameter names and the keys under C&lt;new&gt; can contain
-</span><span class="">  608: any characters.  They are quoted and escaped in the generated script when
-</span><span class="">  609: needed.  Only C&lt;module&gt; and C&lt;function&gt; must be valid Perl names.
+</span><span class="">  607: =back
+</span><span class="">  608: 
+</span><span class="">  609: =item The text C&lt;undef&gt; means &quot;no input&quot;
 </span><span class="">  610: 
-</span><span class="">  611: =item Which text is written as a number
-</span><span class="">  612: 
-</span><span class="">  613: A string under C&lt;new&gt; is written without quotes only when it is a plain
-</span><span class="">  614: decimal number such as C&lt;42&gt;, C&lt;-1.5&gt; or C&lt;2e10&gt;.  Everything else,
-</span><span class="">  615: including C&lt;&#39;Inf&#39;&gt;, C&lt;&#39;NaN&#39;&gt; and C&lt;&#39; 12&#39;&gt;, is written as a quoted string.
-</span><span class="">  616: Be careful with a leading zero: C&lt;&#39;007&#39;&gt; is written as C&lt;007&gt;, which Perl
-</span><span class="">  617: reads as an octal number.
+</span><span class="">  611: Some ATG schema files contain C&lt;input: undef&gt;.  YAML reads this as the
+</span><span class="">  612: five-letter string C&lt;&quot;undef&quot;&gt;.  C&lt;generate&gt; treats that string, and any
+</span><span class="">  613: other C&lt;input&gt; or C&lt;transforms&gt; value that is not a hashref, as &quot;no
+</span><span class="">  614: parameters&quot;.  Inside a transform, C&lt;input: undef&gt; gives a call with no
+</span><span class="">  615: arguments; it does B&lt;not&gt; fall back to the base C&lt;input&gt;.
+</span><span class="">  616: 
+</span><span class="">  617: =item Names that are not plain words are quoted for you
 </span><span class="">  618: 
-</span><span class="">  619: =back
-</span><span class="">  620: 
-</span><span class="">  621: =head1 ENCODING
+</span><span class="">  619: Transform names, parameter names and the keys under C&lt;new&gt; can contain
+</span><span class="">  620: any characters.  They are quoted and escaped in the generated script when
+</span><span class="">  621: needed.  Only C&lt;module&gt; and C&lt;function&gt; must be valid Perl names.
 </span><span class="">  622: 
-</span><span class="">  623: =over 4
+</span><span class="">  623: =item Which text is written as a number
 </span><span class="">  624: 
-</span><span class="">  625: =item * C&lt;module&gt; and C&lt;function&gt;
-</span><span class="">  626: 
-</span><span class="">  627: Use ASCII letters, digits, underscores and C&lt;::&gt; only.  Non-ASCII letters
-</span><span class="">  628: may pass the name check, but the generated script has no C&lt;use utf8&gt; line,
-</span><span class="">  629: so Perl will not read such names correctly.
+</span><span class="">  625: A string under C&lt;new&gt; is written without quotes only when it is a plain
+</span><span class="">  626: decimal number such as C&lt;42&gt;, C&lt;-1.5&gt; or C&lt;2e10&gt;.  Everything else,
+</span><span class="">  627: including C&lt;&#39;Inf&#39;&gt;, C&lt;&#39;NaN&#39;&gt; and C&lt;&#39; 12&#39;&gt;, is written as a quoted string.
+</span><span class="">  628: Be careful with a leading zero: C&lt;&#39;007&#39;&gt; is written as C&lt;007&gt;, which Perl
+</span><span class="">  629: reads as an octal number.
 </span><span class="">  630: 
-</span><span class="">  631: =item * Transform names, parameter names and string values under C&lt;new&gt;
+</span><span class="">  631: =back
 </span><span class="">  632: 
-</span><span class="">  633: Full UTF-8 text, including non-ASCII letters and emojis, is copied into
-</span><span class="">  634: the script unchanged.  This is safe only if you take two steps yourself:
-</span><span class="">  635: write the script through a UTF-8 file handle
-</span><span class="">  636: (C&lt;&lt; open my $fh, &#39;&gt;:encoding(UTF-8)&#39;, $path &gt;&gt;), and remember that the
-</span><span class="">  637: script has no C&lt;use utf8&gt; line, so the running benchmark sees the text as
-</span><span class="">  638: bytes, not as characters.  For a benchmark that needs real character
-</span><span class="">  639: strings, add C&lt;use utf8;&gt; to the generated file by hand.
-</span><span class="">  640: 
-</span><span class="">  641: =item * Sample argument values
+</span><span class="">  633: =head1 ENCODING
+</span><span class="">  634: 
+</span><span class="">  635: =over 4
+</span><span class="">  636: 
+</span><span class="">  637: =item * C&lt;module&gt; and C&lt;function&gt;
+</span><span class="">  638: 
+</span><span class="">  639: Use ASCII letters, digits, underscores and C&lt;::&gt; only.  Non-ASCII letters
+</span><span class="">  640: may pass the name check, but the generated script has no C&lt;use utf8&gt; line,
+</span><span class="">  641: so Perl will not read such names correctly.
 </span><span class="">  642: 
-</span><span class="">  643: These are always ASCII (C&lt;42&gt;, C&lt;3.14&gt;, C&lt;&#39;hello&#39;&gt;, C&lt;[]&gt;, C&lt;{}&gt;).
-</span><span class="">  644: The generator never invents non-ASCII test data.
-</span><span class="">  645: 
-</span><span class="">  646: =item * The return value of C&lt;generate&gt;
-</span><span class="">  647: 
-</span><span class="">  648: A Perl character string.  It is ASCII unless your schema put non-ASCII
-</span><span class="">  649: text into it as described above.
-</span><span class="">  650: 
-</span><span class="">  651: =back
+</span><span class="">  643: =item * Transform names, parameter names and string values under C&lt;new&gt;
+</span><span class="">  644: 
+</span><span class="">  645: Full UTF-8 text, including non-ASCII letters and emojis, is copied into
+</span><span class="">  646: the script unchanged.  This is safe only if you take two steps yourself:
+</span><span class="">  647: write the script through a UTF-8 file handle
+</span><span class="">  648: (C&lt;&lt; open my $fh, &#39;&gt;:encoding(UTF-8)&#39;, $path &gt;&gt;), and remember that the
+</span><span class="">  649: script has no C&lt;use utf8&gt; line, so the running benchmark sees the text as
+</span><span class="">  650: bytes, not as characters.  For a benchmark that needs real character
+</span><span class="">  651: strings, add C&lt;use utf8;&gt; to the generated file by hand.
 </span><span class="">  652: 
-</span><span class="">  653: =head1 LIMITATIONS
+</span><span class="">  653: =item * Sample argument values
 </span><span class="">  654: 
-</span><span class="">  655: =over 4
-</span><span class="">  656: 
-</span><span class="">  657: =item Representative values are heuristic
-</span><span class="">  658: 
-</span><span class="">  659: C&lt;_representative_value&gt; picks a single value based on type and C&lt;min&gt;/C&lt;max&gt;
-</span><span class="">  660: constraints.  It does not guarantee the chosen value exercises any particular
-</span><span class="">  661: code path, and it does not use the schema&#39;s C&lt;enum&gt; or C&lt;matches&gt; keys.
+</span><span class="">  655: These are always ASCII (C&lt;42&gt;, C&lt;3.14&gt;, C&lt;&#39;hello&#39;&gt;, C&lt;[]&gt;, C&lt;{}&gt;).
+</span><span class="">  656: The generator never invents non-ASCII test data.
+</span><span class="">  657: 
+</span><span class="">  658: =item * The return value of C&lt;generate&gt;
+</span><span class="">  659: 
+</span><span class="">  660: A Perl character string.  It is ASCII unless your schema put non-ASCII
+</span><span class="">  661: text into it as described above.
 </span><span class="">  662: 
-</span><span class="">  663: =item No round-trip with C&lt;extract-schemas&gt;
+</span><span class="">  663: =back
 </span><span class="">  664: 
-</span><span class="">  665: The generator reads any conforming ATG YAML schema, but it does not verify
-</span><span class="">  666: that the schema accurately describes the actual function&#39;s signature.  If the
-</span><span class="">  667: schema is stale, the generated benchmark may pass wrong argument types.
+</span><span class="">  665: =head1 LIMITATIONS
+</span><span class="">  666: 
+</span><span class="">  667: =over 4
 </span><span class="">  668: 
-</span><span class="">  669: =back
+</span><span class="">  669: =item Representative values are heuristic
 </span><span class="">  670: 
-</span><span class="">  671: =head1 SEE ALSO
-</span><span class="">  672: 
-</span><span class="">  673: =over 4
+</span><span class="">  671: C&lt;_representative_value&gt; picks a single value based on type and C&lt;min&gt;/C&lt;max&gt;
+</span><span class="">  672: constraints.  It does not guarantee the chosen value exercises any particular
+</span><span class="">  673: code path, and it does not use the schema&#39;s C&lt;enum&gt; or C&lt;matches&gt; keys.
 </span><span class="">  674: 
-</span><span class="">  675: =item L&lt;Benchmark&gt;
+</span><span class="">  675: =item No round-trip with C&lt;extract-schemas&gt;
 </span><span class="">  676: 
-</span><span class="">  677: =item C&lt;bin/benchmark-generator&gt;
-</span><span class="">  678: 
-</span><span class="">  679: =item L&lt;App::Test::Generator&gt;
+</span><span class="">  677: The generator reads any conforming ATG YAML schema, but it does not verify
+</span><span class="">  678: that the schema accurately describes the actual function&#39;s signature.  If the
+</span><span class="">  679: schema is stale, the generated benchmark may pass wrong argument types.
 </span><span class="">  680: 
 </span><span class="">  681: =back
 </span><span class="">  682: 
-</span><span class="">  683: =head1 AUTHOR
+</span><span class="">  683: =head1 SEE ALSO
 </span><span class="">  684: 
-</span><span class="">  685: Nigel Horne, C&lt;&lt; &lt;njh at nigelhorne.com&gt; &gt;&gt;
+</span><span class="">  685: =over 4
 </span><span class="">  686: 
-</span><span class="">  687: =head1 FORMAL SPECIFICATION
+</span><span class="">  687: =item L&lt;Benchmark&gt;
 </span><span class="">  688: 
-</span><span class="">  689: This section describes each method in Z notation.  It is for readers who
-</span><span class="">  690: want an exact, mathematical statement.  You do not need it to use the module.
-</span><span class="">  691: 
-</span><span class="">  692: How to read it: a name ending in C&lt;?&gt; is an input, a name ending in C&lt;!&gt; is
-</span><span class="">  693: an output, and a name ending in C&lt;&#39;&gt; is the value after the call.
-</span><span class="">  694: The symbol E&lt;0x039E&gt; before the state name means &quot;this call does not change
-</span><span class="">  695: the object&quot;.
+</span><span class="">  689: =item C&lt;bin/benchmark-generator&gt;
+</span><span class="">  690: 
+</span><span class="">  691: =item L&lt;App::Test::Generator&gt;
+</span><span class="">  692: 
+</span><span class="">  693: =back
+</span><span class="">  694: 
+</span><span class="">  695: =head1 AUTHOR
 </span><span class="">  696: 
-</span><span class="">  697: The state of an object is one value, the schema given to C&lt;new&gt;:
+</span><span class="">  697: Nigel Horne, C&lt;&lt; &lt;njh at nigelhorne.com&gt; &gt;&gt;
 </span><span class="">  698: 
-</span><span class="">  699:     &acirc;&#148;&#140;&acirc;&#148;&#128; BenchmarkGenerator &acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
-</span><span class="">  700:     &acirc;&#148;&#130; schema : HASHREF
-</span><span class="">  701:     &acirc;&#148;&#156;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
-</span><span class="">  702:     &acirc;&#148;&#130; schema &acirc;&#137;&nbsp; undef
-</span><span class="">  703:     &acirc;&#148;&#148;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
-</span><span class="">  704: 
-</span><span class="">  705: =head2 new
-</span><span class="">  706: 
-</span><span class="">  707:     &acirc;&#148;&#140;&acirc;&#148;&#128; New &acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
-</span><span class="">  708:     &acirc;&#148;&#130; BenchmarkGenerator&acirc;&#128;&sup2;
-</span><span class="">  709:     &acirc;&#148;&#130; schema? : VALUE
-</span><span class="">  710:     &acirc;&#148;&#130; result! : BenchmarkGenerator
-</span><span class="">  711:     &acirc;&#148;&#156;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
-</span><span class="">  712:     &acirc;&#148;&#130; pre   schema? &acirc;&#137;&nbsp; undef &acirc;&#136;&sect; ref(schema?) = &#39;HASH&#39;
-</span><span class="">  713:     &acirc;&#148;&#130; post  schema&acirc;&#128;&sup2; = schema?
-</span><span class="">  714:     &acirc;&#148;&#130;       result! = &Icirc;&cedil; BenchmarkGenerator&acirc;&#128;&sup2;
+</span><span class="">  699: =head1 FORMAL SPECIFICATION
+</span><span class="">  700: 
+</span><span class="">  701: This section describes each method in Z notation.  It is for readers who
+</span><span class="">  702: want an exact, mathematical statement.  You do not need it to use the module.
+</span><span class="">  703: 
+</span><span class="">  704: How to read it: a name ending in C&lt;?&gt; is an input, a name ending in C&lt;!&gt; is
+</span><span class="">  705: an output, and a name ending in C&lt;&#39;&gt; is the value after the call.
+</span><span class="">  706: The symbol E&lt;0x039E&gt; before the state name means &quot;this call does not change
+</span><span class="">  707: the object&quot;.
+</span><span class="">  708: 
+</span><span class="">  709: The state of an object is one value, the schema given to C&lt;new&gt;:
+</span><span class="">  710: 
+</span><span class="">  711:     &acirc;&#148;&#140;&acirc;&#148;&#128; BenchmarkGenerator &acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
+</span><span class="">  712:     &acirc;&#148;&#130; schema : HASHREF
+</span><span class="">  713:     &acirc;&#148;&#156;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
+</span><span class="">  714:     &acirc;&#148;&#130; schema &acirc;&#137;&nbsp; undef
 </span><span class="">  715:     &acirc;&#148;&#148;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
 </span><span class="">  716: 
-</span><span class="">  717:     schema? = undef          &acirc;&#135;&#146; croak &#39;schema is required&#39;
-</span><span class="">  718:     ref(schema?) &acirc;&#137;&nbsp; &#39;HASH&#39;    &acirc;&#135;&#146; croak &#39;schema must be a hashref&#39;
-</span><span class="">  719: 
-</span><span class="">  720: =head2 generate
-</span><span class="">  721: 
-</span><span class="">  722:     NAME == { s : STRING | s matches /^[A-Za-z_]\w*(::[A-Za-z_]\w*)*$/ }
-</span><span class="">  723: 
-</span><span class="">  724:     &acirc;&#148;&#140;&acirc;&#148;&#128; Generate &acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
-</span><span class="">  725:     &acirc;&#148;&#130; &Icirc;&#158; BenchmarkGenerator
-</span><span class="">  726:     &acirc;&#148;&#130; result! : STRING
-</span><span class="">  727:     &acirc;&#148;&#130; variants : &acirc;&#132;&#153; STRING
-</span><span class="">  728:     &acirc;&#148;&#156;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
-</span><span class="">  729:     &acirc;&#148;&#130; pre   schema.module &acirc;&#137;&nbsp; undef &acirc;&#136;&sect; schema.function &acirc;&#137;&nbsp; undef
-</span><span class="">  730:     &acirc;&#148;&#130;       schema.module = &#39;builtin&#39; &acirc;&#136;&uml; schema.module &acirc;&#136;&#136; NAME
-</span><span class="">  731:     &acirc;&#148;&#130;       schema.function &acirc;&#136;&#136; NAME
-</span><span class="">  732:     &acirc;&#148;&#130; post  schema.transforms = &acirc;&#136;&#133; &acirc;&#135;&#146; variants = { &#39;default&#39; }
-</span><span class="">  733:     &acirc;&#148;&#130;       schema.transforms &acirc;&#137;&nbsp; &acirc;&#136;&#133; &acirc;&#135;&#146; variants = dom schema.transforms
-</span><span class="">  734:     &acirc;&#148;&#130;       #variants = max(1, #(dom schema.transforms))
-</span><span class="">  735:     &acirc;&#148;&#130;       result! contains exactly one cmpthese(...) call
-</span><span class="">  736:     &acirc;&#148;&#130;       &acirc;&#136;&#128; v : variants &acirc;&#128;&cent; result! contains one timed call named v
-</span><span class="">  737:     &acirc;&#148;&#130;       schema.module = &#39;builtin&#39; &acirc;&#135;&#148; result! has no &#39;use module&#39; line
-</span><span class="">  738:     &acirc;&#148;&#130;       (&#39;new&#39; &acirc;&#136;&#136; dom schema &acirc;&#136;&sect; schema.module &acirc;&#137;&nbsp; &#39;builtin&#39;)
-</span><span class="">  739:     &acirc;&#148;&#130;           &acirc;&#135;&#148; result! builds $obj with module-&gt;new(...)
-</span><span class="">  740:     &acirc;&#148;&#148;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
-</span><span class="">  741: 
-</span><span class="">  742: =head1 STATE DIAGRAM
-</span><span class="">  743: 
-</span><span class="">  744: An object of this class has only one working state.  It is created ready
-</span><span class="">  745: to use and it never changes afterwards.
-</span><span class="">  746: 
-</span><span class="">  747:                          new(schema =&gt; undef)
-</span><span class="">  748:                          new(schema =&gt; not a hashref)
-</span><span class="">  749:                        +------------------------------+
-</span><span class="">  750:                        |  action: croak, no object    |
-</span><span class="">  751:                        v                              |
-</span><span class="">  752:                 +-------------+                       |
-</span><span class="">  753:                 |  NO OBJECT  |-----------------------+
-</span><span class="">  754:                 +-------------+
-</span><span class="">  755:                        |
-</span><span class="">  756:                        | new(schema =&gt; HASHREF)
-</span><span class="">  757:                        | action: keep a reference to the schema
-</span><span class="">  758:                        v
-</span><span class="">  759:                 +-------------+   generate()  [schema is good]
-</span><span class="">  760:                 |             |---------------------------------+
-</span><span class="">  761:                 |    READY    |   action: return the script     |
-</span><span class="">  762:                 |             |&lt;--------------------------------+
-</span><span class="">  763:                 |             |
-</span><span class="">  764:                 |             |   generate()  [module or function
-</span><span class="">  765:                 |             |                missing or not a name]
-</span><span class="">  766:                 |             |---------------------------------+
-</span><span class="">  767:                 |             |   action: croak, nothing changes|
-</span><span class="">  768:                 |             |&lt;--------------------------------+
-</span><span class="">  769:                 +-------------+
-</span><span class="">  770:                        |
-</span><span class="">  771:                        | last reference goes away
-</span><span class="">  772:                        | action: Perl frees the object
-</span><span class="">  773:                        v
-</span><span class="">  774:                 +-------------+
-</span><span class="">  775:                 |    GONE     |
-</span><span class="">  776:                 +-------------+
-</span><span class="">  777: 
-</span><span class="">  778: Side effects: C&lt;new&gt; and C&lt;generate&gt; write no files and print nothing.
-</span><span class="">  779: The schema that you passed to C&lt;new&gt; is never changed.
-</span><span class="">  780: 
-</span><span class="">  781: =head1 LICENCE AND COPYRIGHT
-</span><span class="">  782: 
-</span><span class="">  783: Copyright 2026 Nigel Horne.
-</span><span class="">  784: 
-</span><span class="">  785: Usage is subject to the terms of GPL2.
-</span><span class="">  786: If you use it,
-</span><span class="">  787: please let me know.
-</span><span class="">  788: 
-</span><span class="">  789: =cut
-</span><span class="">  790: 
-</span><span class="">  791: 1;
+</span><span class="">  717: =head2 new
+</span><span class="">  718: 
+</span><span class="">  719:     &acirc;&#148;&#140;&acirc;&#148;&#128; New &acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
+</span><span class="">  720:     &acirc;&#148;&#130; BenchmarkGenerator&acirc;&#128;&sup2;
+</span><span class="">  721:     &acirc;&#148;&#130; schema? : VALUE
+</span><span class="">  722:     &acirc;&#148;&#130; result! : BenchmarkGenerator
+</span><span class="">  723:     &acirc;&#148;&#156;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
+</span><span class="">  724:     &acirc;&#148;&#130; pre   schema? &acirc;&#137;&nbsp; undef &acirc;&#136;&sect; ref(schema?) = &#39;HASH&#39;
+</span><span class="">  725:     &acirc;&#148;&#130; post  schema&acirc;&#128;&sup2; = schema?
+</span><span class="">  726:     &acirc;&#148;&#130;       result! = &Icirc;&cedil; BenchmarkGenerator&acirc;&#128;&sup2;
+</span><span class="">  727:     &acirc;&#148;&#148;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
+</span><span class="">  728: 
+</span><span class="">  729:     schema? = undef          &acirc;&#135;&#146; croak &#39;schema is required&#39;
+</span><span class="">  730:     ref(schema?) &acirc;&#137;&nbsp; &#39;HASH&#39;    &acirc;&#135;&#146; croak &#39;schema must be a hashref&#39;
+</span><span class="">  731: 
+</span><span class="">  732: =head2 generate
+</span><span class="">  733: 
+</span><span class="">  734:     NAME == { s : STRING | s matches /^[A-Za-z_]\w*(::[A-Za-z_]\w*)*$/ }
+</span><span class="">  735: 
+</span><span class="">  736:     &acirc;&#148;&#140;&acirc;&#148;&#128; Generate &acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
+</span><span class="">  737:     &acirc;&#148;&#130; &Icirc;&#158; BenchmarkGenerator
+</span><span class="">  738:     &acirc;&#148;&#130; result! : STRING
+</span><span class="">  739:     &acirc;&#148;&#130; variants : &acirc;&#132;&#153; STRING
+</span><span class="">  740:     &acirc;&#148;&#156;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
+</span><span class="">  741:     &acirc;&#148;&#130; pre   schema.module &acirc;&#137;&nbsp; undef &acirc;&#136;&sect; schema.function &acirc;&#137;&nbsp; undef
+</span><span class="">  742:     &acirc;&#148;&#130;       schema.module = &#39;builtin&#39; &acirc;&#136;&uml; schema.module &acirc;&#136;&#136; NAME
+</span><span class="">  743:     &acirc;&#148;&#130;       schema.function &acirc;&#136;&#136; NAME
+</span><span class="">  744:     &acirc;&#148;&#130; post  schema.transforms = &acirc;&#136;&#133; &acirc;&#135;&#146; variants = { &#39;default&#39; }
+</span><span class="">  745:     &acirc;&#148;&#130;       schema.transforms &acirc;&#137;&nbsp; &acirc;&#136;&#133; &acirc;&#135;&#146; variants = dom schema.transforms
+</span><span class="">  746:     &acirc;&#148;&#130;       #variants = max(1, #(dom schema.transforms))
+</span><span class="">  747:     &acirc;&#148;&#130;       result! contains exactly one cmpthese(...) call
+</span><span class="">  748:     &acirc;&#148;&#130;       &acirc;&#136;&#128; v : variants &acirc;&#128;&cent; result! contains one timed call named v
+</span><span class="">  749:     &acirc;&#148;&#130;       schema.module = &#39;builtin&#39; &acirc;&#135;&#148; result! has no &#39;use module&#39; line
+</span><span class="">  750:     &acirc;&#148;&#130;       (&#39;new&#39; &acirc;&#136;&#136; dom schema &acirc;&#136;&sect; schema.module &acirc;&#137;&nbsp; &#39;builtin&#39;)
+</span><span class="">  751:     &acirc;&#148;&#130;           &acirc;&#135;&#148; result! builds $obj with module-&gt;new(...)
+</span><span class="">  752:     &acirc;&#148;&#148;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;&acirc;&#148;&#128;
+</span><span class="">  753: 
+</span><span class="">  754: =head1 STATE DIAGRAM
+</span><span class="">  755: 
+</span><span class="">  756: An object of this class has only one working state.  It is created ready
+</span><span class="">  757: to use and it never changes afterwards.
+</span><span class="">  758: 
+</span><span class="">  759:                          new(schema =&gt; undef)
+</span><span class="">  760:                          new(schema =&gt; not a hashref)
+</span><span class="">  761:                        +------------------------------+
+</span><span class="">  762:                        |  action: croak, no object    |
+</span><span class="">  763:                        v                              |
+</span><span class="">  764:                 +-------------+                       |
+</span><span class="">  765:                 |  NO OBJECT  |-----------------------+
+</span><span class="">  766:                 +-------------+
+</span><span class="">  767:                        |
+</span><span class="">  768:                        | new(schema =&gt; HASHREF)
+</span><span class="">  769:                        | action: keep a reference to the schema
+</span><span class="">  770:                        v
+</span><span class="">  771:                 +-------------+   generate()  [schema is good]
+</span><span class="">  772:                 |             |---------------------------------+
+</span><span class="">  773:                 |    READY    |   action: return the script     |
+</span><span class="">  774:                 |             |&lt;--------------------------------+
+</span><span class="">  775:                 |             |
+</span><span class="">  776:                 |             |   generate()  [module or function
+</span><span class="">  777:                 |             |                missing or not a name]
+</span><span class="">  778:                 |             |---------------------------------+
+</span><span class="">  779:                 |             |   action: croak, nothing changes|
+</span><span class="">  780:                 |             |&lt;--------------------------------+
+</span><span class="">  781:                 +-------------+
+</span><span class="">  782:                        |
+</span><span class="">  783:                        | last reference goes away
+</span><span class="">  784:                        | action: Perl frees the object
+</span><span class="">  785:                        v
+</span><span class="">  786:                 +-------------+
+</span><span class="">  787:                 |    GONE     |
+</span><span class="">  788:                 +-------------+
+</span><span class="">  789: 
+</span><span class="">  790: Side effects: C&lt;new&gt; and C&lt;generate&gt; write no files and print nothing.
+</span><span class="">  791: The schema that you passed to C&lt;new&gt; is never changed.
+</span><span class="">  792: 
+</span><span class="">  793: =head1 LICENCE AND COPYRIGHT
+</span><span class="">  794: 
+</span><span class="">  795: Copyright 2026 Nigel Horne.
+</span><span class="">  796: 
+</span><span class="">  797: Usage is subject to the terms of GPL2.
+</span><span class="">  798: If you use it,
+</span><span class="">  799: please let me know.
+</span><span class="">  800: 
+</span><span class="">  801: =cut
+</span><span class="">  802: 
+</span><span class="">  803: 1;
 </span></pre>
 
 <script>

@@ -294,9 +294,9 @@ a.intra-dot:hover { color: #7700bb; }
  <a href="Analyzer/Complexity.pm.html">Next ➡</a></div><div class='summary'>
 <strong>Structural Coverage (Approximate)</strong><p>
 TER1 (Statement): 100.00%<br>
-TER2 (Branch): 86.67%<br>
+TER2 (Branch): 90.62%<br>
 TER3 (LCSAJ): 100.0% (8/8)<br>
-Approximate LCSAJ segments: 31<br>
+Approximate LCSAJ segments: 33<br>
 </div>
 
     <div class="legend">
@@ -476,182 +476,207 @@ Approximate LCSAJ segments: 31<br>
 </span><span class="">  135: =head3 Returns
 </span><span class="">  136: 
 </span><span class="">  137: A hashref mapping method names to test plan hashrefs, each containing
-</span><span class="">  138: boolean flags for the test types that should be generated.
-</span><span class="">  139: 
-</span><span class="">  140: =head3 API specification
-</span><span class="">  141: 
-</span><span class="">  142: =head4 input
-</span><span class="">  143: 
-</span><span class="">  144:     {
-</span><span class="">  145:         self =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::TestStrategy&#39; },
-</span><span class="">  146:     }
-</span><span class="">  147: 
-</span><span class="">  148: =head4 output
-</span><span class="">  149: 
-</span><span class="">  150:     {
-</span><span class="">  151:         type =&gt; &#39;hashref&#39;,
-</span><span class="">  152:         keys =&gt; {
-</span><span class="">  153:             &#39;*&#39; =&gt; { type =&gt; &#39;hashref&#39; },
-</span><span class="">  154:         },
-</span><span class="">  155:     }
-</span><span class="">  156: 
-</span><span class="">  157: =cut
-</span><span class="">  158: 
-</span><span class="">  159: sub generate_plan {
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">160 → 162 → 169</span></span>  160: 	my $self = $_[0];
+</span><span class="">  138: boolean flags for the test types that should be generated.  A flag is
+</span><span class="">  139: present (with the value 1) only when it applies:
+</span><span class="">  140: 
+</span><span class="">  141:     flag                    set when the method&#39;s schema has
+</span><span class="">  142:     context_tests           output._context_aware
+</span><span class="">  143:     predicate_test          output.type &#39;boolean&#39;
+</span><span class="">  144:     getter_test             accessor.type &#39;getter&#39;
+</span><span class="">  145:     setter_test             accessor.type &#39;setter&#39;
+</span><span class="">  146:     getset_test             accessor.type &#39;getset&#39;
+</span><span class="">  147:     object_injection_test   accessor.type &#39;getset&#39; and its first argument
+</span><span class="">  148:                             has type &#39;object&#39;
+</span><span class="">  149:     boolean_set_test        accessor.type &#39;getset&#39; and its first argument
+</span><span class="">  150:                             has type &#39;boolean&#39;
+</span><span class="">  151:     void_context_test       output.type &#39;void&#39;
+</span><span class="">  152:     error_handling_test     output._error_return or
+</span><span class="">  153:                             output.success_failure_pattern
+</span><span class="">  154:     boundary_tests          a non-empty _yamltest_hints
+</span><span class="">  155:     chaining_test           output._returns_self
+</span><span class="">  156:     basic_test              none of the above
+</span><span class="">  157: 
+</span><span class="">  158: An C&lt;output&gt; that is not a hashref (such as the string C&lt;undef&gt;) is read as
+</span><span class="">  159: no output metadata.  The plans are also kept in the object, so a second
+</span><span class="">  160: call returns the same hashref.
 </span><span class="">  161: 
-</span><span class="">  162: 	for my $method (keys %{ $self-&gt;{schema} }) {
-</span><span class="">  163: 		my $schema = $self-&gt;{schema}{$method};
-</span><span class="">  164: 
-</span><span class="">  165: 		# Generate and store the plan for this method
-</span><span class="">  166: 		$self-&gt;{plans}{$method} = $self-&gt;_plan_for_method($schema);
-</span><span class="">  167: 	}
-</span><span class="">  168: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  169: 	return $self-&gt;{plans};
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="">  170: }
+</span><span class="">  162: =head3 API specification
+</span><span class="">  163: 
+</span><span class="">  164: =head4 input
+</span><span class="">  165: 
+</span><span class="">  166:     {
+</span><span class="">  167:         self =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::TestStrategy&#39; },
+</span><span class="">  168:     }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  169: 
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="">  170: =head4 output
 </span><span class="">  171: 
-</span><span class="">  172: # --------------------------------------------------
-</span><span class="">  173: # _plan_for_method
-</span><span class="">  174: #
-</span><span class="">  175: # Determine which test types should be
-</span><span class="">  176: #     generated for a single method based on
-</span><span class="">  177: #     its schema metadata.
-</span><span class="">  178: #
-</span><span class="">  179: # Entry:      $schema - the per-method schema hashref
-</span><span class="">  180: #
-</span><span class="">  181: # Exit:       Returns a hashref of test type flags.
-</span><span class="">  182: #             Always contains at least basic_test =&gt; 1.
-</span><span class="">  183: #
-</span><span class="">  184: # Side effects: None.
-</span><span class="">  185: #
-</span><span class="">  186: # Notes:      All string comparisons use // &#39;&#39; guards
-</span><span class="">  187: #             to avoid uninitialized value warnings
-</span><span class="">  188: #             when schema fields are absent.
-</span><span class="">  189: # --------------------------------------------------
-</span><span class="">  190: sub _plan_for_method {
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">191 → 199 → 207</span></span>  191: 	my ($self, $schema) = @_;
-</span><span class="">  192: 
-</span><span class="">  193: 	my %plan;
-</span><span class="">  194: 
-</span><span class="">  195: 	# --------------------------------------------------
-</span><span class="">  196: 	# Context-aware returns need both scalar and list
-</span><span class="">  197: 	# context tests to verify correct behaviour in each
-</span><span class="">  198: 	# --------------------------------------------------
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  199: 	if($schema-&gt;{output}{_context_aware}) {
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  200: 		$plan{$TEST_CONTEXT} = 1;
-</span><span class="">  201: 	}
-</span><span class="">  202: 
-</span><span class="">  203: 	# --------------------------------------------------
-</span><span class="">  204: 	# Accessor detection &acirc;&#128;&#148; choose test types based on
-</span><span class="">  205: 	# whether the method is a getter, setter, or both
-</span><span class="">  206: 	# --------------------------------------------------
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">207 → 207 → 247</span></span>  207: 	if($schema-&gt;{accessor} &amp;&amp; scalar keys %{ $schema-&gt;{accessor} }) {
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  208: 		my $acc_type = $schema-&gt;{accessor}{type} // &#39;&#39;;
-</span><span class="">  209: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  210: 		if($acc_type eq $ACCESSOR_GETTER) {
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  211: 			# Boolean getters are predicates and need
-</span><span class="">  212: 			# truthy/falsy tests in addition to getter tests
-</span><span class="survived-1 tooltip" data-tooltip="Mutation survived. Add targeted tests to validate this branch.">  213: 			if(($schema-&gt;{output}{type} // &#39;&#39;) eq $TYPE_BOOLEAN) {
+</span><span class="">  172:     {
+</span><span class="">  173:         type =&gt; &#39;hashref&#39;,
+</span><span class="">  174:         keys =&gt; {
+</span><span class="">  175:             &#39;*&#39; =&gt; { type =&gt; &#39;hashref&#39; },
+</span><span class="">  176:         },
+</span><span class="">  177:     }
+</span><span class="">  178: 
+</span><span class="">  179: =cut
+</span><span class="">  180: 
+</span><span class="">  181: sub generate_plan {
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">182 → 184 → 191</span></span>  182: 	my $self = $_[0];
+</span><span class="">  183: 
+</span><span class="">  184: 	for my $method (keys %{ $self-&gt;{schema} }) {
+</span><span class="">  185: 		my $schema = $self-&gt;{schema}{$method};
+</span><span class="">  186: 
+</span><span class="">  187: 		# Generate and store the plan for this method
+</span><span class="">  188: 		$self-&gt;{plans}{$method} = $self-&gt;_plan_for_method($schema);
+</span><span class="">  189: 	}
+</span><span class="">  190: 
+</span><span class="">  191: 	return $self-&gt;{plans};
+</span><span class="">  192: }
+</span><span class="">  193: 
+</span><span class="">  194: # --------------------------------------------------
+</span><span class="">  195: # _plan_for_method
+</span><span class="">  196: #
+</span><span class="">  197: # Determine which test types should be
+</span><span class="">  198: #     generated for a single method based on
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  199: #     its schema metadata.
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  200: #
+</span><span class="">  201: # Entry:      $schema - the per-method schema hashref
+</span><span class="">  202: #
+</span><span class="">  203: # Exit:       Returns a hashref of test type flags.
+</span><span class="">  204: #             Always contains at least basic_test =&gt; 1.
+</span><span class="">  205: #
+</span><span class="">  206: # Side effects: None.
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  207: #
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  208: # Notes:      All string comparisons use // &#39;&#39; guards
+</span><span class="">  209: #             to avoid uninitialized value warnings
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  210: #             when schema fields are absent.
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  211: # --------------------------------------------------
+</span><span class="">  212: sub _plan_for_method {
+</span><span class="survived-1 tooltip" data-tooltip="Mutation survived. Add targeted tests to validate this branch."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">213 → 224 → 232</span></span>  213: 	my ($self, $schema) = @_;
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 1, Killed: 0, Survived: 1)</summary>
 					<ul>
 				<li><b>COND_INV_213_4: Invert condition if to unless</b><br>MEDIUM: Add tests asserting both true and false outcomes
 </li></ul></details>
-<span class="">  214: 				$plan{$TEST_PREDICATE} = 1;
-</span><span class="">  215: 			}
-</span><span class="">  216: 			$plan{$TEST_GETTER} = 1;
-</span><span class="">  217: 
-</span><span class="">  218: 		} elsif($acc_type eq $ACCESSOR_SETTER) {
-</span><span class="">  219: 			$plan{$TEST_SETTER} = 1;
-</span><span class="">  220: 
-</span><span class="">  221: 		} elsif($acc_type eq $ACCESSOR_GETSET) {
-</span><span class="">  222: 			# For getset accessors, check the input parameter
-</span><span class="">  223: 			# type to determine if object injection or boolean
-</span><span class="">  224: 			# set tests are more appropriate. Sort by position (keys
-</span><span class="">  225: 			# %hash has no defined order) so the choice is deterministic
-</span><span class="">  226: 			# if more than one candidate is present.
-</span><span class="">  227: 			my $input = $schema-&gt;{input} || {};
-</span><span class="">  228: 			my ($param) = sort {
-</span><span class="">  229: 				($input-&gt;{$a}{position} // 9999) &lt;=&gt; ($input-&gt;{$b}{position} // 9999)
-</span><span class="">  230: 				|| $a cmp $b
-</span><span class="">  231: 			} grep { !/^_/ } keys %{ $input };
-</span><span class="">  232: 			my $param_type = ($param &amp;&amp; $input-&gt;{$param}{type}) // &#39;&#39;;
-</span><span class="">  233: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  234: 			if($param_type eq $TYPE_OBJECT) {
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  235: 				$plan{$TEST_OBJECT_INJECT} = 1;
-</span><span class="">  236: 			} elsif($param_type eq $TYPE_BOOLEAN) {
-</span><span class="">  237: 				$plan{$TEST_BOOLEAN_SET} = 1;
-</span><span class="">  238: 			}
-</span><span class="">  239: 			$plan{$TEST_GETSET} = 1;
-</span><span class="">  240: 		}
-</span><span class="">  241: 	}
+<span class="">  214: 
+</span><span class="">  215: 	my %plan;
+</span><span class="">  216: 
+</span><span class="">  217: 	# A schema spells &quot;returns nothing&quot; as the string &#39;undef&#39;
+</span><span class="">  218: 	my $output = (ref($schema-&gt;{output}) eq &#39;HASH&#39;) ? $schema-&gt;{output} : {};
+</span><span class="">  219: 
+</span><span class="">  220: 	# --------------------------------------------------
+</span><span class="">  221: 	# Context-aware returns need both scalar and list
+</span><span class="">  222: 	# context tests to verify correct behaviour in each
+</span><span class="">  223: 	# --------------------------------------------------
+</span><span class="">  224: 	if($output-&gt;{_context_aware}) {
+</span><span class="">  225: 		$plan{$TEST_CONTEXT} = 1;
+</span><span class="">  226: 	}
+</span><span class="">  227: 
+</span><span class="">  228: 	# --------------------------------------------------
+</span><span class="">  229: 	# Accessor detection &acirc;&#128;&#148; choose test types based on
+</span><span class="">  230: 	# whether the method is a getter, setter, or both
+</span><span class="">  231: 	# --------------------------------------------------
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">232 → 232 → 272</span></span>  232: 	if($schema-&gt;{accessor} &amp;&amp; scalar keys %{ $schema-&gt;{accessor} }) {
+</span><span class="">  233: 		my $acc_type = $schema-&gt;{accessor}{type} // &#39;&#39;;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  234: 
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  235: 		if($acc_type eq $ACCESSOR_GETTER) {
+</span><span class="">  236: 			# Boolean getters are predicates and need
+</span><span class="">  237: 			# truthy/falsy tests in addition to getter tests
+</span><span class="">  238: 			if(($output-&gt;{type} // &#39;&#39;) eq $TYPE_BOOLEAN) {
+</span><span class="">  239: 				$plan{$TEST_PREDICATE} = 1;
+</span><span class="">  240: 			}
+</span><span class="">  241: 			$plan{$TEST_GETTER} = 1;
 </span><span class="">  242: 
-</span><span class="">  243: 	# --------------------------------------------------
-</span><span class="">  244: 	# Void return type &acirc;&#128;&#148; verify the method returns nothing
-</span><span class="">  245: 	# and does not accidentally return a useful value
-</span><span class="">  246: 	# --------------------------------------------------
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">247 → 247 → 255</span></span>  247: 	if(($schema-&gt;{output}{type} // &#39;&#39;) eq $TYPE_VOID) {
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  248: 		$plan{$TEST_VOID} = 1;
-</span><span class="">  249: 	}
-</span><span class="">  250: 
-</span><span class="">  251: 	# --------------------------------------------------
-</span><span class="">  252: 	# Error handling &acirc;&#128;&#148; verify error return conventions
-</span><span class="">  253: 	# are tested explicitly
-</span><span class="">  254: 	# --------------------------------------------------
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">255 → 255 → 264</span></span>  255: 	if($schema-&gt;{output}{_error_return}
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  256: 	|| $schema-&gt;{output}{success_failure_pattern}) {
-</span><span class="">  257: 		$plan{$TEST_ERROR_HANDLING} = 1;
-</span><span class="">  258: 	}
-</span><span class="">  259: 
-</span><span class="">  260: 	# --------------------------------------------------
-</span><span class="">  261: 	# Boundary hints from YAML test configuration &acirc;&#128;&#148;
-</span><span class="">  262: 	# generate boundary/equivalence class tests
-</span><span class="">  263: 	# --------------------------------------------------
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">264 → 264 → 272</span></span>  264: 	if($schema-&gt;{_yamltest_hints} &amp;&amp; keys %{ $schema-&gt;{_yamltest_hints} }) {
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  265: 		$plan{$TEST_BOUNDARY} = 1;
+</span><span class="">  243: 		} elsif($acc_type eq $ACCESSOR_SETTER) {
+</span><span class="">  244: 			$plan{$TEST_SETTER} = 1;
+</span><span class="">  245: 
+</span><span class="">  246: 		} elsif($acc_type eq $ACCESSOR_GETSET) {
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  247: 			# For getset accessors, check the input parameter
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  248: 			# type to determine if object injection or boolean
+</span><span class="">  249: 			# set tests are more appropriate. Sort by position (keys
+</span><span class="">  250: 			# %hash has no defined order) so the choice is deterministic
+</span><span class="">  251: 			# if more than one candidate is present.
+</span><span class="">  252: 			my $input = $schema-&gt;{input} || {};
+</span><span class="">  253: 			my ($param) = sort {
+</span><span class="">  254: 				($input-&gt;{$a}{position} // 9999) &lt;=&gt; ($input-&gt;{$b}{position} // 9999)
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  255: 				|| $a cmp $b
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  256: 			} grep { !/^_/ } keys %{ $input };
+</span><span class="">  257: 			my $param_type = ($param &amp;&amp; $input-&gt;{$param}{type}) // &#39;&#39;;
+</span><span class="">  258: 
+</span><span class="">  259: 			if($param_type eq $TYPE_OBJECT) {
+</span><span class="">  260: 				$plan{$TEST_OBJECT_INJECT} = 1;
+</span><span class="">  261: 			} elsif($param_type eq $TYPE_BOOLEAN) {
+</span><span class="">  262: 				$plan{$TEST_BOOLEAN_SET} = 1;
+</span><span class="">  263: 			}
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  264: 			$plan{$TEST_GETSET} = 1;
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  265: 		}
 </span><span class="">  266: 	}
 </span><span class="">  267: 
 </span><span class="">  268: 	# --------------------------------------------------
-</span><span class="">  269: 	# Method chaining &acirc;&#128;&#148; verify that $self is returned
-</span><span class="">  270: 	# and that calls can be chained
+</span><span class="">  269: 	# Void return type &acirc;&#128;&#148; verify the method returns nothing
+</span><span class="">  270: 	# and does not accidentally return a useful value
 </span><span class="">  271: 	# --------------------------------------------------
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">272 → 272 → 280</span></span>  272: 	if($schema-&gt;{output}{_returns_self}) {
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  273: 		$plan{$TEST_CHAINING} = 1;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">272 → 272 → 280</span></span>  272: 	if(($output-&gt;{type} // &#39;&#39;) eq $TYPE_VOID) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  273: 		$plan{$TEST_VOID} = 1;
 </span><span class="">  274: 	}
 </span><span class="">  275: 
 </span><span class="">  276: 	# --------------------------------------------------
-</span><span class="">  277: 	# Boolean output &acirc;&#128;&#148; needs predicate tests regardless
-</span><span class="">  278: 	# of whether an accessor was detected
+</span><span class="">  277: 	# Error handling &acirc;&#128;&#148; verify error return conventions
+</span><span class="">  278: 	# are tested explicitly
 </span><span class="">  279: 	# --------------------------------------------------
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">280 → 280 → 288</span></span>  280: 	if(($schema-&gt;{output}{type} // &#39;&#39;) eq $TYPE_BOOLEAN) {
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  281: 		$plan{$TEST_PREDICATE} = 1;
-</span><span class="">  282: 	}
-</span><span class="">  283: 
-</span><span class="">  284: 	# --------------------------------------------------
-</span><span class="">  285: 	# Always generate at least a basic call test even
-</span><span class="">  286: 	# if no other test types were identified
-</span><span class="">  287: 	# --------------------------------------------------
-</span><span class="">  288: 	$plan{$TEST_BASIC} = 1 unless %plan;
-</span><span class="">  289: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  290: 	return \%plan;
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="">  291: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">280 → 280 → 289</span></span>  280: 	if($output-&gt;{_error_return}
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  281: 	|| $output-&gt;{success_failure_pattern}) {
+</span><span class="">  282: 		$plan{$TEST_ERROR_HANDLING} = 1;
+</span><span class="">  283: 	}
+</span><span class="">  284: 
+</span><span class="">  285: 	# --------------------------------------------------
+</span><span class="">  286: 	# Boundary hints from YAML test configuration &acirc;&#128;&#148;
+</span><span class="">  287: 	# generate boundary/equivalence class tests
+</span><span class="">  288: 	# --------------------------------------------------
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">289 → 289 → 297</span></span>  289: 	if($schema-&gt;{_yamltest_hints} &amp;&amp; keys %{ $schema-&gt;{_yamltest_hints} }) {
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  290: 		$plan{$TEST_BOUNDARY} = 1;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="">  291: 	}
 </span><span class="">  292: 
-</span><span class="">  293: =head1 SUPPORT
-</span><span class="">  294: 
-</span><span class="">  295: This module is provided as-is without any warranty.
-</span><span class="">  296: 
-</span><span class="">  297: =head1 LICENCE AND COPYRIGHT
-</span><span class="">  298: 
-</span><span class="">  299: Copyright 2025-2026 Nigel Horne.
+</span><span class="">  293: 	# --------------------------------------------------
+</span><span class="">  294: 	# Method chaining &acirc;&#128;&#148; verify that $self is returned
+</span><span class="">  295: 	# and that calls can be chained
+</span><span class="">  296: 	# --------------------------------------------------
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">297 → 297 → 305</span></span>  297: 	if($output-&gt;{_returns_self}) {
+</span><span class="">  298: 		$plan{$TEST_CHAINING} = 1;
+</span><span class="">  299: 	}
 </span><span class="">  300: 
-</span><span class="">  301: Usage is subject to the terms of GPL2.
-</span><span class="">  302: If you use it,
-</span><span class="">  303: please let me know.
-</span><span class="">  304: 
-</span><span class="">  305: =cut
-</span><span class="">  306: 
-</span><span class="">  307: 1;
+</span><span class="">  301: 	# --------------------------------------------------
+</span><span class="">  302: 	# Boolean output &acirc;&#128;&#148; needs predicate tests regardless
+</span><span class="">  303: 	# of whether an accessor was detected
+</span><span class="">  304: 	# --------------------------------------------------
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">305 → 305 → 313</span></span>  305: 	if(($output-&gt;{type} // &#39;&#39;) eq $TYPE_BOOLEAN) {
+</span><span class="">  306: 		$plan{$TEST_PREDICATE} = 1;
+</span><span class="">  307: 	}
+</span><span class="">  308: 
+</span><span class="">  309: 	# --------------------------------------------------
+</span><span class="">  310: 	# Always generate at least a basic call test even
+</span><span class="">  311: 	# if no other test types were identified
+</span><span class="">  312: 	# --------------------------------------------------
+</span><span class="">  313: 	$plan{$TEST_BASIC} = 1 unless %plan;
+</span><span class="">  314: 
+</span><span class="">  315: 	return \%plan;
+</span><span class="">  316: }
+</span><span class="">  317: 
+</span><span class="">  318: =head1 SUPPORT
+</span><span class="">  319: 
+</span><span class="">  320: This module is provided as-is without any warranty.
+</span><span class="">  321: 
+</span><span class="">  322: =head1 LICENCE AND COPYRIGHT
+</span><span class="">  323: 
+</span><span class="">  324: Copyright 2025-2026 Nigel Horne.
+</span><span class="">  325: 
+</span><span class="">  326: Usage is subject to the terms of GPL2.
+</span><span class="">  327: If you use it,
+</span><span class="">  328: please let me know.
+</span><span class="">  329: 
+</span><span class="">  330: =cut
+</span><span class="">  331: 
+</span><span class="">  332: 1;
 </span></pre>
 
 <script>

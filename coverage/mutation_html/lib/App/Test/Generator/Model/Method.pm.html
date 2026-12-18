@@ -960,154 +960,160 @@ Approximate LCSAJ segments: 59<br>
 </span><span class="">  619: =head3 Returns
 </span><span class="">  620: 
 </span><span class="">  621: C&lt;chainable&gt; if C&lt;return_type&gt; is C&lt;object&gt;, C&lt;getter&gt; if
-</span><span class="">  622: C&lt;property&gt;, C&lt;constant&gt; if C&lt;constant&gt;, or C&lt;unknown&gt; for any other
-</span><span class="">  623: value.
-</span><span class="">  624: 
-</span><span class="">  625: =head3 Side effects
-</span><span class="">  626: 
-</span><span class="">  627: Calls C&lt;resolve_return_type&gt; first (and so also sets C&lt;return_type&gt;)
-</span><span class="">  628: if C&lt;return_type&gt; has not already been resolved. Sets
-</span><span class="">  629: C&lt;classification&gt; to the resolved value.
+</span><span class="">  622: C&lt;property&gt;, or C&lt;constant&gt; if C&lt;constant&gt;.
+</span><span class="">  623: 
+</span><span class="">  624: C&lt;resolve_return_type&gt; gives only those three values.  A C&lt;return_type&gt;
+</span><span class="">  625: set by hand to anything else makes C&lt;resolve_classification&gt; die with
+</span><span class="">  626: C&lt;invariant violation: unexpected return_type &#39;VALUE&#39;&gt; (from
+</span><span class="">  627: L&lt;Carp/confess&gt;, so with a stack trace).
+</span><span class="">  628: 
+</span><span class="">  629: =head3 Side effects
 </span><span class="">  630: 
-</span><span class="">  631: =head3 API specification
-</span><span class="">  632: 
-</span><span class="">  633: =head4 input
+</span><span class="">  631: Calls C&lt;resolve_return_type&gt; first (and so also sets C&lt;return_type&gt;)
+</span><span class="">  632: if C&lt;return_type&gt; has not already been resolved. Sets
+</span><span class="">  633: C&lt;classification&gt; to the resolved value.
 </span><span class="">  634: 
-</span><span class="">  635:     { self =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Model::Method&#39; } }
+</span><span class="">  635: =head3 API specification
 </span><span class="">  636: 
-</span><span class="">  637: =head4 output
+</span><span class="">  637: =head4 input
 </span><span class="">  638: 
-</span><span class="">  639:     { type =&gt; SCALAR }
+</span><span class="">  639:     { self =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Model::Method&#39; } }
 </span><span class="">  640: 
-</span><span class="">  641: =cut
+</span><span class="">  641: =head4 output
 </span><span class="">  642: 
-</span><span class="">  643: sub resolve_classification {
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">644 → 649 → 660</span></span>  644: 	my $self = $_[0];
-</span><span class="">  645: 
-</span><span class="">  646: 	# Return_type must be resolved before classification can be determined
-</span><span class="">  647: 	$self-&gt;resolve_return_type() unless defined $self-&gt;{return_type};
-</span><span class="">  648: 
-</span><span class="">  649: 	if($self-&gt;{return_type} eq &#39;object&#39;) {
-</span><span class="">  650: 		$self-&gt;{classification} = &#39;chainable&#39;;
-</span><span class="">  651: 	} elsif ($self-&gt;{return_type} eq &#39;property&#39;) {
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  652: 		$self-&gt;{classification} = &#39;getter&#39;;
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  653: 	} elsif ($self-&gt;{return_type} eq &#39;constant&#39;) {
-</span><span class="">  654: 		$self-&gt;{classification} = &#39;constant&#39;;
-</span><span class="">  655: 	} else {
-</span><span class="">  656: 		# Unreachable: resolve_return_type always returns object/property/constant
-</span><span class="">  657: 		confess &quot;invariant violation: unexpected return_type &#39;$self-&gt;{return_type}&#39;&quot;;
-</span><span class="">  658: 	}
-</span><span class="">  659: 
-</span><span class="">  660: 	return $self-&gt;{classification};
-</span><span class="">  661: }
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  662: 
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="">  663: =head2 absorb_legacy_output
-</span><span class="">  664: 
-</span><span class="">  665: Convert a legacy schema output hashref (the pre-evidence-model output
-</span><span class="">  666: descriptor format) into one or more C&lt;return&gt;-category evidence
-</span><span class="">  667: entries.
+</span><span class="">  643:     { type =&gt; SCALAR }
+</span><span class="">  644: 
+</span><span class="">  645: =cut
+</span><span class="">  646: 
+</span><span class="">  647: sub resolve_classification {
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">648 → 653 → 664</span></span>  648: 	my $self = $_[0];
+</span><span class="">  649: 
+</span><span class="">  650: 	# Return_type must be resolved before classification can be determined
+</span><span class="">  651: 	$self-&gt;resolve_return_type() unless defined $self-&gt;{return_type};
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  652: 
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  653: 	if($self-&gt;{return_type} eq &#39;object&#39;) {
+</span><span class="">  654: 		$self-&gt;{classification} = &#39;chainable&#39;;
+</span><span class="">  655: 	} elsif ($self-&gt;{return_type} eq &#39;property&#39;) {
+</span><span class="">  656: 		$self-&gt;{classification} = &#39;getter&#39;;
+</span><span class="">  657: 	} elsif ($self-&gt;{return_type} eq &#39;constant&#39;) {
+</span><span class="">  658: 		$self-&gt;{classification} = &#39;constant&#39;;
+</span><span class="">  659: 	} else {
+</span><span class="">  660: 		# Unreachable: resolve_return_type always returns object/property/constant
+</span><span class="">  661: 		confess &quot;invariant violation: unexpected return_type &#39;$self-&gt;{return_type}&#39;&quot;;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  662: 	}
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="">  663: 
+</span><span class="">  664: 	return $self-&gt;{classification};
+</span><span class="">  665: }
+</span><span class="">  666: 
+</span><span class="">  667: =head2 absorb_legacy_output
 </span><span class="">  668: 
-</span><span class="">  669:     $method-&gt;absorb_legacy_output({
-</span><span class="">  670:         type          =&gt; &#39;object&#39;,
-</span><span class="">  671:         _returns_self =&gt; 1,
-</span><span class="">  672:     });
-</span><span class="">  673: 
-</span><span class="">  674: =head3 Arguments
-</span><span class="">  675: 
-</span><span class="">  676: =over 4
+</span><span class="">  669: Convert a legacy schema output hashref (the pre-evidence-model output
+</span><span class="">  670: descriptor format) into one or more C&lt;return&gt;-category evidence
+</span><span class="">  671: entries.
+</span><span class="">  672: 
+</span><span class="">  673:     $method-&gt;absorb_legacy_output({
+</span><span class="">  674:         type          =&gt; &#39;object&#39;,
+</span><span class="">  675:         _returns_self =&gt; 1,
+</span><span class="">  676:     });
 </span><span class="">  677: 
-</span><span class="">  678: =item * C&lt;$output&gt;
+</span><span class="">  678: =head3 Arguments
 </span><span class="">  679: 
-</span><span class="">  680: A hashref of legacy output hints, or C&lt;undef&gt;.
+</span><span class="">  680: =over 4
 </span><span class="">  681: 
-</span><span class="">  682: =back
+</span><span class="">  682: =item * C&lt;$output&gt;
 </span><span class="">  683: 
-</span><span class="">  684: =head3 Returns
+</span><span class="">  684: A hashref of legacy output hints, or C&lt;undef&gt;.
 </span><span class="">  685: 
-</span><span class="">  686: Nothing (undef).
+</span><span class="">  686: =back
 </span><span class="">  687: 
-</span><span class="">  688: =head3 Side effects
+</span><span class="">  688: =head3 Returns
 </span><span class="">  689: 
-</span><span class="">  690: For each recognised key present and true in C&lt;$output&gt;, calls
-</span><span class="">  691: C&lt;add_evidence&gt; once:
-</span><span class="">  692: 
-</span><span class="">  693: =over 4
-</span><span class="">  694: 
-</span><span class="">  695: =item * C&lt;type&gt; -&gt; C&lt;legacy_type&gt; evidence, C&lt;value&gt; set to
-</span><span class="">  696: C&lt;$output-E&lt;gt&gt;{type}&gt;, weight 20.
-</span><span class="">  697: 
-</span><span class="">  698: =item * C&lt;_returns_self&gt; -&gt; C&lt;returns_self&gt; evidence, weight 25.
-</span><span class="">  699: 
-</span><span class="">  700: =item * C&lt;_context_aware&gt; -&gt; C&lt;context_aware&gt; evidence, weight 15.
+</span><span class="">  690: Nothing (undef).
+</span><span class="">  691: 
+</span><span class="">  692: =head3 Side effects
+</span><span class="">  693: 
+</span><span class="">  694: For each recognised key present and true in C&lt;$output&gt;, calls
+</span><span class="">  695: C&lt;add_evidence&gt; once:
+</span><span class="">  696: 
+</span><span class="">  697: =over 4
+</span><span class="">  698: 
+</span><span class="">  699: =item * C&lt;type&gt; -&gt; C&lt;legacy_type&gt; evidence, C&lt;value&gt; set to
+</span><span class="">  700: C&lt;$output-E&lt;gt&gt;{type}&gt;, weight 20.
 </span><span class="">  701: 
-</span><span class="">  702: =item * C&lt;_error_return&gt; -&gt; C&lt;error_pattern&gt; evidence, C&lt;value&gt; set to
-</span><span class="">  703: C&lt;$output-E&lt;gt&gt;{_error_return}&gt;, weight 15.
-</span><span class="">  704: 
-</span><span class="">  705: =back
-</span><span class="">  706: 
-</span><span class="">  707: =head3 Notes
+</span><span class="">  702: =item * C&lt;_returns_self&gt; -&gt; C&lt;returns_self&gt; evidence, weight 25.
+</span><span class="">  703: 
+</span><span class="">  704: =item * C&lt;_context_aware&gt; -&gt; C&lt;context_aware&gt; evidence, weight 15.
+</span><span class="">  705: 
+</span><span class="">  706: =item * C&lt;_error_return&gt; -&gt; C&lt;error_pattern&gt; evidence, C&lt;value&gt; set to
+</span><span class="">  707: C&lt;$output-E&lt;gt&gt;{_error_return}&gt;, weight 15.
 </span><span class="">  708: 
-</span><span class="">  709: C&lt;$output&gt; being C&lt;undef&gt; or any non-hashref value is silently
-</span><span class="">  710: ignored - no evidence is added and no exception is raised. A hashref
-</span><span class="">  711: with none of the four recognised keys set to a true value also adds
-</span><span class="">  712: no evidence.
-</span><span class="">  713: 
-</span><span class="">  714: =head3 API specification
-</span><span class="">  715: 
-</span><span class="">  716: =head4 input
+</span><span class="">  709: =back
+</span><span class="">  710: 
+</span><span class="">  711: =head3 Notes
+</span><span class="">  712: 
+</span><span class="">  713: C&lt;$output&gt; being C&lt;undef&gt; or any non-hashref value is silently
+</span><span class="">  714: ignored - no evidence is added and no exception is raised. A hashref
+</span><span class="">  715: with none of the four recognised keys set to a true value also adds
+</span><span class="">  716: no evidence.
 </span><span class="">  717: 
-</span><span class="">  718:     {
-</span><span class="">  719:         self   =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Model::Method&#39; },
-</span><span class="">  720:         output =&gt; { type =&gt; HASHREF, optional =&gt; 1 },
-</span><span class="">  721:     }
-</span><span class="">  722: 
-</span><span class="">  723: =head4 output
-</span><span class="">  724: 
-</span><span class="">  725:     { type =&gt; UNDEF }
+</span><span class="">  718: =head3 API specification
+</span><span class="">  719: 
+</span><span class="">  720: =head4 input
+</span><span class="">  721: 
+</span><span class="">  722:     {
+</span><span class="">  723:         self   =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Model::Method&#39; },
+</span><span class="">  724:         output =&gt; { type =&gt; HASHREF, optional =&gt; 1 },
+</span><span class="">  725:     }
 </span><span class="">  726: 
-</span><span class="">  727: =cut
+</span><span class="">  727: =head4 output
 </span><span class="">  728: 
-</span><span class="">  729: sub absorb_legacy_output {
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">730 → 734 → 743</span></span>  730: 	my ($self, $output) = @_;
-</span><span class="">  731: 
-</span><span class="">  732: 	return unless $output &amp;&amp; ref $output eq &#39;HASH&#39;;
-</span><span class="">  733: 
-</span><span class="">  734: 	if ($output-&gt;{type}) {
-</span><span class="">  735: 		$self-&gt;add_evidence(
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  736: 			category =&gt; &#39;return&#39;,
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  737: 			signal   =&gt; &#39;legacy_type&#39;,
-</span><span class="">  738: 			value    =&gt; $output-&gt;{type},
-</span><span class="">  739: 			weight   =&gt; 20,
-</span><span class="">  740: 		);
-</span><span class="">  741: 	}
-</span><span class="">  742: 
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">743 → 743 → 751</span></span>  743: 	if ($output-&gt;{_returns_self}) {
-</span><span class="">  744: 		$self-&gt;add_evidence(
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  745: 			category =&gt; &#39;return&#39;,
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  746: 			signal   =&gt; &#39;returns_self&#39;,
-</span><span class="">  747: 			weight   =&gt; 25,
-</span><span class="">  748: 		);
-</span><span class="">  749: 	}
-</span><span class="">  750: 
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">751 → 751 → 759</span></span>  751: 	if ($output-&gt;{_context_aware}) {
-</span><span class="">  752: 		$self-&gt;add_evidence(
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  753: 			category =&gt; &#39;return&#39;,
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  754: 			signal   =&gt; &#39;context_aware&#39;,
-</span><span class="">  755: 			weight   =&gt; 15,
-</span><span class="">  756: 		);
-</span><span class="">  757: 	}
-</span><span class="">  758: 
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">759 → 759 → 0</span></span>  759: 	if ($output-&gt;{_error_return}) {
-</span><span class="">  760: 		$self-&gt;add_evidence(
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  761: 			category =&gt; &#39;return&#39;,
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  762: 			signal   =&gt; &#39;error_pattern&#39;,
-</span><span class="">  763: 			value    =&gt; $output-&gt;{_error_return},
-</span><span class="">  764: 			weight   =&gt; 15,
-</span><span class="">  765: 		);
-</span><span class="">  766: 	}
-</span><span class="">  767: }
-</span><span class="">  768: 
-</span><span class="">  769: 1;
+</span><span class="">  729:     { type =&gt; UNDEF }
+</span><span class="">  730: 
+</span><span class="">  731: =cut
+</span><span class="">  732: 
+</span><span class="">  733: sub absorb_legacy_output {
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">734 → 738 → 747</span></span>  734: 	my ($self, $output) = @_;
+</span><span class="">  735: 
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  736: 	return unless $output &amp;&amp; ref $output eq &#39;HASH&#39;;
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  737: 
+</span><span class="">  738: 	if ($output-&gt;{type}) {
+</span><span class="">  739: 		$self-&gt;add_evidence(
+</span><span class="">  740: 			category =&gt; &#39;return&#39;,
+</span><span class="">  741: 			signal   =&gt; &#39;legacy_type&#39;,
+</span><span class="">  742: 			value    =&gt; $output-&gt;{type},
+</span><span class="">  743: 			weight   =&gt; 20,
+</span><span class="">  744: 		);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  745: 	}
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  746: 
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">747 → 747 → 755</span></span>  747: 	if ($output-&gt;{_returns_self}) {
+</span><span class="">  748: 		$self-&gt;add_evidence(
+</span><span class="">  749: 			category =&gt; &#39;return&#39;,
+</span><span class="">  750: 			signal   =&gt; &#39;returns_self&#39;,
+</span><span class="">  751: 			weight   =&gt; 25,
+</span><span class="">  752: 		);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  753: 	}
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  754: 
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">755 → 755 → 763</span></span>  755: 	if ($output-&gt;{_context_aware}) {
+</span><span class="">  756: 		$self-&gt;add_evidence(
+</span><span class="">  757: 			category =&gt; &#39;return&#39;,
+</span><span class="">  758: 			signal   =&gt; &#39;context_aware&#39;,
+</span><span class="">  759: 			weight   =&gt; 15,
+</span><span class="">  760: 		);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  761: 	}
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  762: 
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">763 → 763 → 772</span></span>  763: 	if ($output-&gt;{_error_return}) {
+</span><span class="">  764: 		$self-&gt;add_evidence(
+</span><span class="">  765: 			category =&gt; &#39;return&#39;,
+</span><span class="">  766: 			signal   =&gt; &#39;error_pattern&#39;,
+</span><span class="">  767: 			value    =&gt; $output-&gt;{_error_return},
+</span><span class="">  768: 			weight   =&gt; 15,
+</span><span class="">  769: 		);
+</span><span class="">  770: 	}
+</span><span class="">  771: 
+</span><span class="">  772: 	return;
+</span><span class="">  773: }
+</span><span class="">  774: 
+</span><span class="">  775: 1;
 </span></pre>
 
 <script>

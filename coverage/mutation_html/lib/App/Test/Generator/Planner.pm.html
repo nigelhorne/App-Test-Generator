@@ -452,7 +452,7 @@ Approximate LCSAJ segments: 15<br>
 </span><span class="">  111: =cut
 </span><span class="">  112: 
 </span><span class="">  113: sub plan_all {
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">114 → 118 → 143</span></span>  114: 	my $self = $_[0];
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">114 → 118 → 144</span></span>  114: 	my $self = $_[0];
 </span><span class="">  115: 	my %method_plan;
 </span><span class="">  116: 
 </span><span class="">  117: 	# Build a plan for each method in the schema
@@ -474,95 +474,96 @@ Approximate LCSAJ segments: 15<br>
 </span><span class="">  133: 		}
 </span><span class="">  134: 
 </span><span class="">  135: 		# Boolean output type requires a predicate test
-</span><span class="">  136: 		if($schema-&gt;{output}-&gt;{type} &amp;&amp; $schema-&gt;{output}-&gt;{type} eq $OUTPUT_BOOLEAN) {
-</span><span class="">  137: 			$plan{boolean_test} = 1;
-</span><span class="">  138: 		}
-</span><span class="">  139: 
-</span><span class="">  140: 		$method_plan{$method} = \%plan;
-</span><span class="">  141: 	}
-</span><span class="">  142: 
-</span><span class="">  143: 	return \%method_plan;
-</span><span class="">  144: }
-</span><span class="">  145: 
-</span><span class="">  146: =head2 build_plan
-</span><span class="">  147: 
-</span><span class="">  148: Build a comprehensive test plan by running the schema through all
-</span><span class="">  149: available planning subsystems in sequence: strategy generation,
-</span><span class="">  150: isolation, fixture, mock, and grouping.
-</span><span class="">  151: 
-</span><span class="">  152:     my $plan = $planner-&gt;build_plan();
-</span><span class="">  153: 
-</span><span class="">  154: =head3 Arguments
-</span><span class="">  155: 
-</span><span class="">  156: None beyond C&lt;$self&gt;.
-</span><span class="">  157: 
-</span><span class="">  158: =head3 Returns
-</span><span class="">  159: 
-</span><span class="">  160: A hashref with five keys: C&lt;strategy&gt; (from
-</span><span class="">  161: L&lt;App::Test::Generator::TestStrategy/generate_plan&gt;), C&lt;isolation&gt;
-</span><span class="">  162: (from L&lt;App::Test::Generator::Planner::Isolation/plan&gt;, given the
-</span><span class="">  163: strategy as context), C&lt;fixture&gt; (from
-</span><span class="">  164: L&lt;App::Test::Generator::Planner::Fixture/plan&gt;, given the isolation
-</span><span class="">  165: plan as context), C&lt;mock&gt; (from
-</span><span class="">  166: L&lt;App::Test::Generator::Planner::Mock/plan&gt;), and C&lt;groups&gt; (from
-</span><span class="">  167: L&lt;App::Test::Generator::Planner::Grouping/plan&gt;).
-</span><span class="">  168: 
-</span><span class="">  169: =head3 Notes
-</span><span class="">  170: 
-</span><span class="">  171: Unlike C&lt;plan_all&gt;, which is the planner actually used by the test
-</span><span class="">  172: generation pipeline, C&lt;build_plan&gt; is not currently called anywhere
-</span><span class="">  173: else in this distribution. It is kept as a public entry point for
-</span><span class="">  174: the richer combined plan it produces.
-</span><span class="">  175: 
-</span><span class="">  176: =head3 API specification
-</span><span class="">  177: 
-</span><span class="">  178: =head4 input
-</span><span class="">  179: 
-</span><span class="">  180:     {
-</span><span class="">  181:         self =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Planner&#39; },
-</span><span class="">  182:     }
-</span><span class="">  183: 
-</span><span class="">  184: =head4 output
-</span><span class="">  185: 
-</span><span class="">  186:     { type =&gt; HASHREF }
-</span><span class="">  187: 
-</span><span class="">  188: =cut
-</span><span class="">  189: 
-</span><span class="">  190: sub build_plan {
-</span><span class="">  191: 	my $self = $_[0];
-</span><span class="">  192: 
-</span><span class="">  193: 	# Generate the base strategy from the schema
-</span><span class="">  194: 	my $strategy_engine = App::Test::Generator::TestStrategy-&gt;new(
-</span><span class="">  195: 		schema =&gt; $self-&gt;{schemas}
-</span><span class="">  196: 	);
-</span><span class="">  197: 	my $strategy = $strategy_engine-&gt;generate_plan();
-</span><span class="">  198: 
-</span><span class="">  199: 	# Apply isolation, fixture, mock and grouping layers
-</span><span class="">  200: 	my $isolation = App::Test::Generator::Planner::Isolation-&gt;new()-&gt;plan(
-</span><span class="">  201: 		$self-&gt;{schemas}, $strategy
-</span><span class="">  202: 	);
-</span><span class="">  203: 	my $fixture = App::Test::Generator::Planner::Fixture-&gt;new()-&gt;plan(
-</span><span class="">  204: 		$self-&gt;{schemas}, $isolation
-</span><span class="">  205: 	);
-</span><span class="">  206: 	my $mock   = App::Test::Generator::Planner::Mock-&gt;new()-&gt;plan($self-&gt;{schemas});
-</span><span class="">  207: 	my $groups = App::Test::Generator::Planner::Grouping-&gt;new()-&gt;plan($self-&gt;{schemas});
-</span><span class="">  208: 
-</span><span class="">  209: 	return {
-</span><span class="">  210: 		strategy  =&gt; $strategy,
-</span><span class="">  211: 		isolation =&gt; $isolation,
-</span><span class="">  212: 		fixture   =&gt; $fixture,
-</span><span class="">  213: 		mock      =&gt; $mock,
-</span><span class="">  214: 		groups    =&gt; $groups,
-</span><span class="">  215: 	};
-</span><span class="">  216: }
-</span><span class="">  217: 
-</span><span class="">  218: =head1 AUTHOR
-</span><span class="">  219: 
-</span><span class="">  220: Nigel Horne
-</span><span class="">  221: 
-</span><span class="">  222: =cut
-</span><span class="">  223: 
-</span><span class="">  224: 1;
+</span><span class="">  136: 		my $output = $schema-&gt;{output};
+</span><span class="">  137: 		if((ref($output) eq &#39;HASH&#39;) &amp;&amp; (($output-&gt;{type} // &#39;&#39;) eq $OUTPUT_BOOLEAN)) {
+</span><span class="">  138: 			$plan{boolean_test} = 1;
+</span><span class="">  139: 		}
+</span><span class="">  140: 
+</span><span class="">  141: 		$method_plan{$method} = \%plan;
+</span><span class="">  142: 	}
+</span><span class="">  143: 
+</span><span class="">  144: 	return \%method_plan;
+</span><span class="">  145: }
+</span><span class="">  146: 
+</span><span class="">  147: =head2 build_plan
+</span><span class="">  148: 
+</span><span class="">  149: Build a comprehensive test plan by running the schema through all
+</span><span class="">  150: available planning subsystems in sequence: strategy generation,
+</span><span class="">  151: isolation, fixture, mock, and grouping.
+</span><span class="">  152: 
+</span><span class="">  153:     my $plan = $planner-&gt;build_plan();
+</span><span class="">  154: 
+</span><span class="">  155: =head3 Arguments
+</span><span class="">  156: 
+</span><span class="">  157: None beyond C&lt;$self&gt;.
+</span><span class="">  158: 
+</span><span class="">  159: =head3 Returns
+</span><span class="">  160: 
+</span><span class="">  161: A hashref with five keys: C&lt;strategy&gt; (from
+</span><span class="">  162: L&lt;App::Test::Generator::TestStrategy/generate_plan&gt;), C&lt;isolation&gt;
+</span><span class="">  163: (from L&lt;App::Test::Generator::Planner::Isolation/plan&gt;, given the
+</span><span class="">  164: strategy as context), C&lt;fixture&gt; (from
+</span><span class="">  165: L&lt;App::Test::Generator::Planner::Fixture/plan&gt;, given the isolation
+</span><span class="">  166: plan as context), C&lt;mock&gt; (from
+</span><span class="">  167: L&lt;App::Test::Generator::Planner::Mock/plan&gt;), and C&lt;groups&gt; (from
+</span><span class="">  168: L&lt;App::Test::Generator::Planner::Grouping/plan&gt;).
+</span><span class="">  169: 
+</span><span class="">  170: =head3 Notes
+</span><span class="">  171: 
+</span><span class="">  172: Unlike C&lt;plan_all&gt;, which is the planner actually used by the test
+</span><span class="">  173: generation pipeline, C&lt;build_plan&gt; is not currently called anywhere
+</span><span class="">  174: else in this distribution. It is kept as a public entry point for
+</span><span class="">  175: the richer combined plan it produces.
+</span><span class="">  176: 
+</span><span class="">  177: =head3 API specification
+</span><span class="">  178: 
+</span><span class="">  179: =head4 input
+</span><span class="">  180: 
+</span><span class="">  181:     {
+</span><span class="">  182:         self =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Planner&#39; },
+</span><span class="">  183:     }
+</span><span class="">  184: 
+</span><span class="">  185: =head4 output
+</span><span class="">  186: 
+</span><span class="">  187:     { type =&gt; HASHREF }
+</span><span class="">  188: 
+</span><span class="">  189: =cut
+</span><span class="">  190: 
+</span><span class="">  191: sub build_plan {
+</span><span class="">  192: 	my $self = $_[0];
+</span><span class="">  193: 
+</span><span class="">  194: 	# Generate the base strategy from the schema
+</span><span class="">  195: 	my $strategy_engine = App::Test::Generator::TestStrategy-&gt;new(
+</span><span class="">  196: 		schema =&gt; $self-&gt;{schemas}
+</span><span class="">  197: 	);
+</span><span class="">  198: 	my $strategy = $strategy_engine-&gt;generate_plan();
+</span><span class="">  199: 
+</span><span class="">  200: 	# Apply isolation, fixture, mock and grouping layers
+</span><span class="">  201: 	my $isolation = App::Test::Generator::Planner::Isolation-&gt;new()-&gt;plan(
+</span><span class="">  202: 		$self-&gt;{schemas}, $strategy
+</span><span class="">  203: 	);
+</span><span class="">  204: 	my $fixture = App::Test::Generator::Planner::Fixture-&gt;new()-&gt;plan(
+</span><span class="">  205: 		$self-&gt;{schemas}, $isolation
+</span><span class="">  206: 	);
+</span><span class="">  207: 	my $mock   = App::Test::Generator::Planner::Mock-&gt;new()-&gt;plan($self-&gt;{schemas});
+</span><span class="">  208: 	my $groups = App::Test::Generator::Planner::Grouping-&gt;new()-&gt;plan($self-&gt;{schemas});
+</span><span class="">  209: 
+</span><span class="">  210: 	return {
+</span><span class="">  211: 		strategy  =&gt; $strategy,
+</span><span class="">  212: 		isolation =&gt; $isolation,
+</span><span class="">  213: 		fixture   =&gt; $fixture,
+</span><span class="">  214: 		mock      =&gt; $mock,
+</span><span class="">  215: 		groups    =&gt; $groups,
+</span><span class="">  216: 	};
+</span><span class="">  217: }
+</span><span class="">  218: 
+</span><span class="">  219: =head1 AUTHOR
+</span><span class="">  220: 
+</span><span class="">  221: Nigel Horne
+</span><span class="">  222: 
+</span><span class="">  223: =cut
+</span><span class="">  224: 
+</span><span class="">  225: 1;
 </span></pre>
 
 <script>

@@ -293,10 +293,10 @@ a.intra-dot:hover { color: #7700bb; }
 <div class="nav"><a href="../LCSAJ.pm.html">⬅ Previous</a> <a href="../../../../../../index.html">Index</a>
  <a href="../Model/Method.pm.html">Next ➡</a></div><div class='summary'>
 <strong>Structural Coverage (Approximate)</strong><p>
-TER1 (Statement): 100.00%<br>
-TER2 (Branch): 100.00%<br>
-TER3 (LCSAJ): 100.0% (1/1)<br>
-Approximate LCSAJ segments: 13<br>
+TER1 (Statement): 96.49%<br>
+TER2 (Branch): 90.00%<br>
+TER3 (LCSAJ): 100.0% (2/2)<br>
+Approximate LCSAJ segments: 21<br>
 </div>
 
     <div class="legend">
@@ -346,166 +346,209 @@ Approximate LCSAJ segments: 13<br>
 </span><span class="">    5: 
 </span><span class="">    6: use autodie qw(:all);
 </span><span class="">    7: use Carp qw(croak);
-</span><span class="">    8: use JSON::MaybeXS;
-</span><span class="">    9: 
-</span><span class="">   10: our $VERSION = &#39;0.54&#39;;
+</span><span class="">    8: use Fcntl qw(O_RDONLY);
+</span><span class="">    9: use JSON::MaybeXS;
+</span><span class="">   10: use Readonly;
 </span><span class="">   11: 
-</span><span class="">   12: =head1 NAME
-</span><span class="">   13: 
-</span><span class="">   14: App::Test::Generator::LCSAJ::Coverage - Merge LCSAJ path data with runtime hits
-</span><span class="">   15: 
-</span><span class="">   16: =head1 VERSION
-</span><span class="">   17: 
-</span><span class="">   18: Version 0.54
-</span><span class="">   19: 
-</span><span class="">   20: =head1 DESCRIPTION
-</span><span class="">   21: 
-</span><span class="">   22: Merges static LCSAJ path data produced by L&lt;App::Test::Generator::LCSAJ&gt;
-</span><span class="">   23: with runtime line hit data to determine which LCSAJ paths were covered
-</span><span class="">   24: during test execution. The merged result is written as JSON for
-</span><span class="">   25: consumption by C&lt;bin/test-generator-index&gt;.
+</span><span class="">   12: # Not defined on MSWin32, which has no FIFOs to guard against
+</span><span class="">   13: Readonly my $O_NONBLOCK =&gt; eval { Fcntl::O_NONBLOCK() } // 0;
+</span><span class="">   14: 
+</span><span class="">   15: our $VERSION = &#39;0.54&#39;;
+</span><span class="">   16: 
+</span><span class="">   17: =head1 NAME
+</span><span class="">   18: 
+</span><span class="">   19: App::Test::Generator::LCSAJ::Coverage - Merge LCSAJ path data with runtime hits
+</span><span class="">   20: 
+</span><span class="">   21: =head1 VERSION
+</span><span class="">   22: 
+</span><span class="">   23: Version 0.54
+</span><span class="">   24: 
+</span><span class="">   25: =head1 DESCRIPTION
 </span><span class="">   26: 
-</span><span class="">   27: =head2 merge
-</span><span class="">   28: 
-</span><span class="">   29: Merge a static LCSAJ path JSON file with a runtime line hits JSON file
-</span><span class="">   30: and write the annotated result to an output file.
+</span><span class="">   27: Merges static LCSAJ path data produced by L&lt;App::Test::Generator::LCSAJ&gt;
+</span><span class="">   28: with runtime line hit data to determine which LCSAJ paths were covered
+</span><span class="">   29: during test execution. The merged result is written as JSON for
+</span><span class="">   30: consumption by C&lt;bin/test-generator-index&gt;.
 </span><span class="">   31: 
-</span><span class="">   32:     App::Test::Generator::LCSAJ::Coverage::merge(
-</span><span class="">   33:         &#39;cover_db/lcsaj/MyModule.pm.lcsaj.json&#39;,
-</span><span class="">   34:         &#39;cover_db/lcsaj/MyModule.pm.hits.json&#39;,
-</span><span class="">   35:         &#39;cover_db/lcsaj/MyModule.pm.covered.json&#39;,
-</span><span class="">   36:     );
-</span><span class="">   37: 
-</span><span class="">   38: =head3 Arguments
-</span><span class="">   39: 
-</span><span class="">   40: =over 4
-</span><span class="">   41: 
-</span><span class="">   42: =item * C&lt;$lcsaj_file&gt;
-</span><span class="">   43: 
-</span><span class="">   44: Path to the C&lt;.lcsaj.json&gt; file produced by
-</span><span class="">   45: L&lt;App::Test::Generator::LCSAJ&gt;. Required.
+</span><span class="">   32: =head2 merge
+</span><span class="">   33: 
+</span><span class="">   34: Merge a static LCSAJ path JSON file with a runtime line hits JSON file
+</span><span class="">   35: and write the annotated result to an output file.
+</span><span class="">   36: 
+</span><span class="">   37:     App::Test::Generator::LCSAJ::Coverage::merge(
+</span><span class="">   38:         &#39;cover_db/lcsaj/MyModule.pm.lcsaj.json&#39;,
+</span><span class="">   39:         &#39;cover_db/lcsaj/MyModule.pm.hits.json&#39;,
+</span><span class="">   40:         &#39;cover_db/lcsaj/MyModule.pm.covered.json&#39;,
+</span><span class="">   41:     );
+</span><span class="">   42: 
+</span><span class="">   43: =head3 Arguments
+</span><span class="">   44: 
+</span><span class="">   45: =over 4
 </span><span class="">   46: 
-</span><span class="">   47: =item * C&lt;$hits_file&gt;
+</span><span class="">   47: =item * C&lt;$lcsaj_file&gt;
 </span><span class="">   48: 
-</span><span class="">   49: Path to a JSON file mapping line numbers (as strings) to hit counts,
-</span><span class="">   50: as produced by L&lt;Devel::App::Test::Generator::LCSAJ::Runtime&gt;.
-</span><span class="">   51: Required.
-</span><span class="">   52: 
-</span><span class="">   53: =item * C&lt;$out_file&gt;
-</span><span class="">   54: 
-</span><span class="">   55: Path to write the merged output JSON file. Required.
-</span><span class="">   56: 
-</span><span class="">   57: =back
-</span><span class="">   58: 
-</span><span class="">   59: =head3 Returns
-</span><span class="">   60: 
-</span><span class="">   61: Nothing. Writes the annotated LCSAJ path data to C&lt;$out_file&gt;, with
-</span><span class="">   62: a C&lt;covered&gt; key added to each path record.
+</span><span class="">   49: Path to the C&lt;.lcsaj.json&gt; file produced by
+</span><span class="">   50: L&lt;App::Test::Generator::LCSAJ&gt;. Required.
+</span><span class="">   51: 
+</span><span class="">   52: =item * C&lt;$hits_file&gt;
+</span><span class="">   53: 
+</span><span class="">   54: Path to a JSON file mapping line numbers (as strings) to hit counts,
+</span><span class="">   55: as produced by L&lt;Devel::App::Test::Generator::LCSAJ::Runtime&gt;.
+</span><span class="">   56: Required.
+</span><span class="">   57: 
+</span><span class="">   58: =item * C&lt;$out_file&gt;
+</span><span class="">   59: 
+</span><span class="">   60: Path to write the merged output JSON file. Required.
+</span><span class="">   61: 
+</span><span class="">   62: =back
 </span><span class="">   63: 
-</span><span class="">   64: =head3 Side effects
+</span><span class="">   64: =head3 Returns
 </span><span class="">   65: 
-</span><span class="">   66: Writes to C&lt;$out_file&gt;. Croaks if any file cannot be read or written.
-</span><span class="">   67: 
-</span><span class="">   68: =head3 Notes
-</span><span class="">   69: 
-</span><span class="">   70: A path is considered covered if any line in the range C&lt;start..end&gt;
-</span><span class="">   71: was executed at least once. This is a conservative approximation -
-</span><span class="">   72: it does not verify that the jump target was actually reached. As a
-</span><span class="">   73: result, coverage may be slightly overstated for paths where only the
-</span><span class="">   74: beginning of the sequence was executed.
-</span><span class="">   75: 
-</span><span class="">   76: =head3 API specification
-</span><span class="">   77: 
-</span><span class="">   78: =head4 input
-</span><span class="">   79: 
-</span><span class="">   80:     {
-</span><span class="">   81:         lcsaj_file =&gt; { type =&gt; SCALAR },
-</span><span class="">   82:         hits_file  =&gt; { type =&gt; SCALAR },
-</span><span class="">   83:         out_file   =&gt; { type =&gt; SCALAR },
-</span><span class="">   84:     }
-</span><span class="">   85: 
-</span><span class="">   86: =head4 output
-</span><span class="">   87: 
-</span><span class="">   88:     { type =&gt; UNDEF }
-</span><span class="">   89: 
-</span><span class="">   90: =cut
+</span><span class="">   66: Nothing. Writes the annotated LCSAJ path data to C&lt;$out_file&gt;, with
+</span><span class="">   67: a C&lt;covered&gt; key added to each path record.
+</span><span class="">   68: 
+</span><span class="">   69: =head3 Side effects
+</span><span class="">   70: 
+</span><span class="">   71: Writes to C&lt;$out_file&gt;. Croaks if any file cannot be read or written.
+</span><span class="">   72: 
+</span><span class="">   73: =head3 MESSAGES
+</span><span class="">   74: 
+</span><span class="">   75: =over 4
+</span><span class="">   76: 
+</span><span class="">   77: =item C&lt;lcsaj_file required&gt;, C&lt;hits_file required&gt;, C&lt;out_file required&gt;
+</span><span class="">   78: 
+</span><span class="">   79: That argument was C&lt;undef&gt;.
+</span><span class="">   80: 
+</span><span class="">   81: =item C&lt;Cannot read FILE: REASON&gt;
+</span><span class="">   82: 
+</span><span class="">   83: C&lt;$lcsaj_file&gt; or C&lt;$hits_file&gt; could not be opened.  C&lt;REASON&gt; is
+</span><span class="">   84: C&lt;not a plain file&gt; for a directory, or a device such as F&lt;/dev/urandom&gt;,
+</span><span class="">   85: which is refused without being read.
+</span><span class="">   86: 
+</span><span class="">   87: =item C&lt;Cannot write coverage output to FILE: REASON&gt;
+</span><span class="">   88: 
+</span><span class="">   89: C&lt;$out_file&gt; could not be opened for writing, or could not be written in
+</span><span class="">   90: full (for example a full disk).
 </span><span class="">   91: 
-</span><span class="">   92: sub merge {
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">93 → 108 → 126</span></span>   93: 	my ($lcsaj_file, $hits_file, $out_file) = @_;
-</span><span class="">   94: 
-</span><span class="">   95: 	# Validate all three file arguments before attempting any IO
-</span><span class="">   96: 	croak &#39;lcsaj_file required&#39; unless defined $lcsaj_file;
-</span><span class="">   97: 	croak &#39;hits_file required&#39;  unless defined $hits_file;
-</span><span class="">   98: 	croak &#39;out_file required&#39;   unless defined $out_file;
+</span><span class="">   92: =item C&lt;malformed JSON string ...&gt; and similar
+</span><span class="">   93: 
+</span><span class="">   94: Raised by the JSON module: an input file is not valid JSON.
+</span><span class="">   95: 
+</span><span class="">   96: =back
+</span><span class="">   97: 
+</span><span class="">   98: =head3 Notes
 </span><span class="">   99: 
-</span><span class="">  100: 	# Load static LCSAJ path data extracted by App::Test::Generator::LCSAJ
-</span><span class="">  101: 	my $paths = decode_json(_slurp($lcsaj_file));
-</span><span class="">  102: 
-</span><span class="">  103: 	# Load runtime line hit counts from Devel::App::Test::Generator::LCSAJ::Runtime
-</span><span class="">  104: 	my $hits  = decode_json(_slurp($hits_file));
+</span><span class="">  100: A path is considered covered if any line in the range C&lt;start..end&gt;
+</span><span class="">  101: was executed at least once. This is a conservative approximation -
+</span><span class="">  102: it does not verify that the jump target was actually reached. As a
+</span><span class="">  103: result, coverage may be slightly overstated for paths where only the
+</span><span class="">  104: beginning of the sequence was executed.
 </span><span class="">  105: 
-</span><span class="">  106: 	# Annotate each path with a covered flag &acirc;&#128;&#148; a path is considered
-</span><span class="">  107: 	# covered if any line in the start..end range was executed
-</span><span class="">  108: 	for my $path (@{$paths}) {
-</span><span class="">  109: 		my $covered = 0;
-</span><span class="">  110: 
-</span><span class="">  111: 		for my $line ($path-&gt;{start} .. $path-&gt;{end}) {
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  112: 			if($hits-&gt;{$line}) {
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  113: 				$covered = 1;
-</span><span class="">  114: 				last;
-</span><span class="">  115: 			}
-</span><span class="">  116: 		}
+</span><span class="">  106: =head3 API specification
+</span><span class="">  107: 
+</span><span class="">  108: =head4 input
+</span><span class="">  109: 
+</span><span class="">  110:     {
+</span><span class="">  111:         lcsaj_file =&gt; { type =&gt; SCALAR },
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  112:         hits_file  =&gt; { type =&gt; SCALAR },
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  113:         out_file   =&gt; { type =&gt; SCALAR },
+</span><span class="">  114:     }
+</span><span class="">  115: 
+</span><span class="">  116: =head4 output
 </span><span class="">  117: 
-</span><span class="">  118: 		$path-&gt;{covered} = $covered;
-</span><span class="">  119: 	}
-</span><span class="">  120: 
-</span><span class="">  121: 	# Write the annotated paths to the output file. autodie is disabled
-</span><span class="">  122: 	# for this open so the custom error message below is actually
-</span><span class="">  123: 	# reachable -- under &quot;use autodie qw(:all)&quot; open() never returns
-</span><span class="">  124: 	# false on failure, it throws its own exception instead, which
-</span><span class="">  125: 	# would silently make the &quot;or croak&quot; dead code.
-</span><span class="">  126: 	no autodie qw(open);
-</span><span class="">  127: 	open my $fh, &#39;&gt;&#39;, $out_file or croak &quot;Cannot write coverage output to $out_file: $!&quot;;
-</span><span class="">  128: 	print $fh encode_json($paths);
-</span><span class="">  129: 	close $fh;
-</span><span class="">  130: }
-</span><span class="">  131: 
-</span><span class="">  132: # --------------------------------------------------
-</span><span class="">  133: # _slurp
-</span><span class="">  134: #
-</span><span class="">  135: # Purpose:    Read the entire contents of a file and
-</span><span class="">  136: #             return it as a string.
-</span><span class="">  137: #
-</span><span class="">  138: # Entry:      $file - path to the file to read.
-</span><span class="">  139: #
-</span><span class="">  140: # Exit:       Returns the file contents as a scalar
-</span><span class="">  141: #             string. Croaks if the file cannot be
-</span><span class="">  142: #             opened.
-</span><span class="">  143: #
-</span><span class="">  144: # Side effects: None beyond opening and closing the
-</span><span class="">  145: #               file handle.
-</span><span class="">  146: #
-</span><span class="">  147: # Notes:      Uses three-argument open for safety with
-</span><span class="">  148: #             filenames containing special characters.
-</span><span class="">  149: #             Sets $/ to undef to slurp the whole file
-</span><span class="">  150: #             in one read, localised to avoid affecting
-</span><span class="">  151: #             other code.
-</span><span class="">  152: # --------------------------------------------------
-</span><span class="">  153: sub _slurp {
-</span><span class="">  154: 	my $file = $_[0];
-</span><span class="">  155: 
-</span><span class="">  156: 	# autodie is disabled for this open for the same reason as in
-</span><span class="">  157: 	# merge() above -- it would otherwise make the custom &quot;Cannot
-</span><span class="">  158: 	# read&quot; message unreachable dead code.
-</span><span class="">  159: 	no autodie qw(open);
-</span><span class="">  160: 	open my $fh, &#39;&lt;&#39;, $file or croak &quot;Cannot read $file: $!&quot;;
-</span><span class="">  161: 
-</span><span class="">  162: 	# Localise $/ to undef to slurp entire file in one read
-</span><span class="">  163: 	local $/;
-</span><span class="">  164: 	return &lt;$fh&gt;;
-</span><span class="">  165: }
-</span><span class="">  166: 
-</span><span class="">  167: 1;
+</span><span class="">  118:     { type =&gt; UNDEF }
+</span><span class="">  119: 
+</span><span class="">  120: =cut
+</span><span class="">  121: 
+</span><span class="">  122: sub merge {
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">123 → 138 → 156</span></span>  123: 	my ($lcsaj_file, $hits_file, $out_file) = @_;
+</span><span class="">  124: 
+</span><span class="">  125: 	# Validate all three file arguments before attempting any IO
+</span><span class="">  126: 	croak &#39;lcsaj_file required&#39; unless defined $lcsaj_file;
+</span><span class="">  127: 	croak &#39;hits_file required&#39;  unless defined $hits_file;
+</span><span class="">  128: 	croak &#39;out_file required&#39;   unless defined $out_file;
+</span><span class="">  129: 
+</span><span class="">  130: 	# Load static LCSAJ path data extracted by App::Test::Generator::LCSAJ
+</span><span class="">  131: 	my $paths = decode_json(_slurp($lcsaj_file));
+</span><span class="">  132: 
+</span><span class="">  133: 	# Load runtime line hit counts from Devel::App::Test::Generator::LCSAJ::Runtime
+</span><span class="">  134: 	my $hits  = decode_json(_slurp($hits_file));
+</span><span class="">  135: 
+</span><span class="">  136: 	# Annotate each path with a covered flag &acirc;&#128;&#148; a path is considered
+</span><span class="">  137: 	# covered if any line in the start..end range was executed
+</span><span class="">  138: 	for my $path (@{$paths}) {
+</span><span class="">  139: 		my $covered = 0;
+</span><span class="">  140: 
+</span><span class="">  141: 		for my $line ($path-&gt;{start} .. $path-&gt;{end}) {
+</span><span class="">  142: 			if($hits-&gt;{$line}) {
+</span><span class="">  143: 				$covered = 1;
+</span><span class="">  144: 				last;
+</span><span class="">  145: 			}
+</span><span class="">  146: 		}
+</span><span class="">  147: 
+</span><span class="">  148: 		$path-&gt;{covered} = $covered;
+</span><span class="">  149: 	}
+</span><span class="">  150: 
+</span><span class="">  151: 	# Write the annotated paths to the output file. autodie is disabled
+</span><span class="">  152: 	# for this open so the custom error message below is actually
+</span><span class="">  153: 	# reachable -- under &quot;use autodie qw(:all)&quot; open() never returns
+</span><span class="">  154: 	# false on failure, it throws its own exception instead, which
+</span><span class="">  155: 	# would silently make the &quot;or croak&quot; dead code.
+</span><span class="">  156: 	no autodie qw(open close);
+</span><span class="">  157: 	open my $fh, &#39;&gt;&#39;, $out_file or croak &quot;Cannot write coverage output to $out_file: $!&quot;;
+</span><span class="">  158: 	print {$fh} encode_json($paths) or croak &quot;Cannot write coverage output to $out_file: $!&quot;;
+</span><span class="">  159: 	close $fh or croak &quot;Cannot write coverage output to $out_file: $!&quot;;
+</span><span class="">  160: 
+</span><span class="">  161: 	return;
+</span><span class="">  162: }
+</span><span class="">  163: 
+</span><span class="">  164: # --------------------------------------------------
+</span><span class="">  165: # _slurp
+</span><span class="">  166: #
+</span><span class="">  167: # Purpose:    Read the entire contents of a file and
+</span><span class="">  168: #             return it as a string.
+</span><span class="">  169: #
+</span><span class="">  170: # Entry:      $file - path to the file to read.
+</span><span class="">  171: #
+</span><span class="">  172: # Exit:       Returns the file contents as a scalar
+</span><span class="">  173: #             string. Croaks if the file cannot be
+</span><span class="">  174: #             opened.
+</span><span class="">  175: #
+</span><span class="">  176: # Side effects: None beyond opening and closing the
+</span><span class="">  177: #               file handle.
+</span><span class="">  178: #
+</span><span class="">  179: # Notes:      Uses three-argument open for safety with
+</span><span class="">  180: #             filenames containing special characters.
+</span><span class="">  181: #             Sets $/ to undef to slurp the whole file
+</span><span class="">  182: #             in one read, localised to avoid affecting
+</span><span class="">  183: #             other code.
+</span><span class="">  184: # --------------------------------------------------
+</span><span class="">  185: sub _slurp {
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">186 → 198 → 204</span></span>  186: 	my $file = $_[0];
+</span><span class="">  187: 
+</span><span class="">  188: 	# autodie is disabled for this open for the same reason as in
+</span><span class="">  189: 	# merge() above -- it would otherwise make the custom &quot;Cannot
+</span><span class="">  190: 	# read&quot; message unreachable dead code.
+</span><span class="">  191: 	no autodie qw(sysopen close);
+</span><span class="">  192: 
+</span><span class="">  193: 	# A device or FIFO would block or never reach end of file.  The
+</span><span class="">  194: 	# handle is checked as well, so a file swapped in after the name
+</span><span class="">  195: 	# check is caught; O_NONBLOCK keeps the open of a FIFO from waiting.
+</span><span class="">  196: 	croak &quot;Cannot read $file: not a plain file&quot; if -e $file &amp;&amp; !-f _;
+</span><span class="">  197: 	sysopen(my $fh, $file, O_RDONLY | $O_NONBLOCK) or croak &quot;Cannot read $file: $!&quot;;
+</span><span class="">  198: 	if(!-f $fh) {
+</span><span class="">  199: 		close $fh;
+</span><span class="">  200: 		croak &quot;Cannot read $file: not a plain file&quot;;
+</span><span class="">  201: 	}
+</span><span class="">  202: 
+</span><span class="">  203: 	# Localise $/ to undef to slurp entire file in one read
+</span><span class="">  204: 	my $content = do { local $/; &lt;$fh&gt; };
+</span><span class="">  205: 	close $fh;
+</span><span class="">  206: 
+</span><span class="">  207: 	return $content;
+</span><span class="">  208: }
+</span><span class="">  209: 
+</span><span class="">  210: 1;
 </span></pre>
 
 <script>

@@ -294,7 +294,7 @@ a.intra-dot:hover { color: #7700bb; }
  <a href="../../../../Devel/App/Test/Generator/LCSAJ/Runtime.pm.html">Next ➡</a></div><div class='summary'>
 <strong>Structural Coverage (Approximate)</strong><p>
 TER1 (Statement): 100.00%<br>
-TER2 (Branch): 95.65%<br>
+TER2 (Branch): 100.00%<br>
 TER3 (LCSAJ): 100.0% (2/2)<br>
 Approximate LCSAJ segments: 47<br>
 </div>
@@ -432,27 +432,27 @@ Approximate LCSAJ segments: 47<br>
 </span><span class="">   91: 
 </span><span class="">   92: 1 if the address is valid. Croaks on any validation failure.
 </span><span class="">   93: 
-</span><span class="">   94: =head3 API specification
+</span><span class="">   94: =head3 MESSAGES
 </span><span class="">   95: 
-</span><span class="">   96: =head4 input
+</span><span class="">   96: =over 4
 </span><span class="">   97: 
-</span><span class="">   98:     {
-</span><span class="">   99:         self  =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
-</span><span class="">  100:         email =&gt; { type =&gt; SCALAR, min =&gt; 5, max =&gt; 254 },
-</span><span class="">  101:     }
-</span><span class="">  102: 
-</span><span class="">  103: =head4 output
-</span><span class="">  104: 
-</span><span class="">  105:     { type =&gt; SCALAR }
-</span><span class="">  106: 
-</span><span class="">  107: =cut
-</span><span class="">  108: 
-</span><span class="">  109: sub validate_email {
-</span><span class="">  110: 	my ($self, $email) = @_;
+</span><span class="">   98: =item C&lt;Email is required&gt;
+</span><span class="">   99: 
+</span><span class="">  100: No address was given.
+</span><span class="">  101: 
+</span><span class="">  102: =item C&lt;Email too short&gt;
+</span><span class="">  103: 
+</span><span class="">  104: Fewer characters than the minimum.
+</span><span class="">  105: 
+</span><span class="">  106: =item C&lt;Email too long&gt;
+</span><span class="">  107: 
+</span><span class="">  108: More characters than the maximum.
+</span><span class="">  109: 
+</span><span class="">  110: =item C&lt;Invalid email format&gt;
 </span><span class="">  111: 
-</span><span class="">  112: 	# Presence check before length checks to give a clear error
-</span><span class="">  113: 	croak &#39;Email is required&#39; unless defined $email;
-</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  114: 	croak &#39;Email too short&#39;   unless length($email) &gt;= $MIN_EMAIL_LEN;
+</span><span class="">  112: Not one C&lt;@&gt; with text either side and a dot after it, or it holds white space.
+</span><span class="">  113: 
+</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  114: =back
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 3, Killed: 0, Survived: 3)</summary>
@@ -482,7 +482,7 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  115: 	croak &#39;Email too long&#39;    unless length($email) &lt;= $MAX_EMAIL_LEN;
+<span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  115: 
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 3, Killed: 0, Survived: 3)</summary>
@@ -512,12 +512,12 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  116: 
-</span><span class="">  117: 	# Basic structural check &acirc;&#128;&#148; one @ with non-empty local and domain parts
-</span><span class="">  118: 	croak &#39;Invalid email format&#39;
-</span><span class="">  119: 		unless $email =~ /^[^@]+\@[^@]+\.[^@]+$/;
-</span><span class="">  120: 
-</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths.">  121: 	return 1;
+<span class="">  116: =head3 API specification
+</span><span class="">  117: 
+</span><span class="">  118: =head4 input
+</span><span class="">  119: 
+</span><span class="">  120:     {
+</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths.">  121:         self  =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -539,56 +539,56 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  122: }
-</span><span class="">  123: 
-</span><span class="">  124: =head2 calculate_age
-</span><span class="">  125: 
-</span><span class="">  126: Calculate age in years from a birth year.
-</span><span class="">  127: 
-</span><span class="">  128:     my $age = $obj-&gt;calculate_age(1985);
-</span><span class="">  129: 
-</span><span class="">  130: =head3 Arguments
-</span><span class="">  131: 
-</span><span class="">  132: =over 4
+<span class="">  122:         email =&gt; { type =&gt; SCALAR, min =&gt; 5, max =&gt; 254 },
+</span><span class="">  123:     }
+</span><span class="">  124: 
+</span><span class="">  125: =head4 output
+</span><span class="">  126: 
+</span><span class="">  127:     { type =&gt; SCALAR }
+</span><span class="">  128: 
+</span><span class="">  129: =cut
+</span><span class="">  130: 
+</span><span class="">  131: sub validate_email {
+</span><span class="">  132: 	my ($self, $email) = @_;
 </span><span class="">  133: 
-</span><span class="">  134: =item * C&lt;$birth_year&gt;
-</span><span class="">  135: 
-</span><span class="">  136: A birth year value (C&lt;$MIN_BIRTH_YEAR&gt; to current year). Required.
-</span><span class="">  137: 
-</span><span class="">  138: =back
-</span><span class="">  139: 
-</span><span class="">  140: =head3 Returns
-</span><span class="">  141: 
-</span><span class="">  142: Age in years as an integer.
-</span><span class="">  143: 
-</span><span class="">  144: =head3 API specification
+</span><span class="">  134: 	# Presence check before length checks to give a clear error
+</span><span class="">  135: 	croak &#39;Email is required&#39; unless defined $email;
+</span><span class="">  136: 	croak &#39;Email too short&#39;   unless length($email) &gt;= $MIN_EMAIL_LEN;
+</span><span class="">  137: 	croak &#39;Email too long&#39;    unless length($email) &lt;= $MAX_EMAIL_LEN;
+</span><span class="">  138: 
+</span><span class="">  139: 	# Basic structural check &acirc;&#128;&#148; one @ with non-empty local and domain parts
+</span><span class="">  140: 	croak &#39;Invalid email format&#39;
+</span><span class="">  141: 		unless $email =~ /\A[^@\s]+\@[^@\s]+\.[^@\s]+\z/;
+</span><span class="">  142: 
+</span><span class="">  143: 	return 1;
+</span><span class="">  144: }
 </span><span class="">  145: 
-</span><span class="">  146: =head4 input
+</span><span class="">  146: =head2 calculate_age
 </span><span class="">  147: 
-</span><span class="">  148:     {
-</span><span class="">  149:         self       =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
-</span><span class="">  150:         birth_year =&gt; { type =&gt; SCALAR, min =&gt; 1900 },
-</span><span class="">  151:     }
-</span><span class="">  152: 
-</span><span class="">  153: =head4 output
-</span><span class="">  154: 
-</span><span class="">  155:     { type =&gt; SCALAR }
-</span><span class="">  156: 
-</span><span class="">  157: =cut
-</span><span class="">  158: 
-</span><span class="">  159: sub calculate_age {
-</span><span class="">  160: 	my ($self, $birth_year) = @_;
+</span><span class="">  148: Calculate age in years from a birth year.
+</span><span class="">  149: 
+</span><span class="">  150:     my $age = $obj-&gt;calculate_age(1985);
+</span><span class="">  151: 
+</span><span class="">  152: =head3 Arguments
+</span><span class="">  153: 
+</span><span class="">  154: =over 4
+</span><span class="">  155: 
+</span><span class="">  156: =item * C&lt;$birth_year&gt;
+</span><span class="">  157: 
+</span><span class="">  158: A birth year value (C&lt;$MIN_BIRTH_YEAR&gt; to current year). Required.
+</span><span class="">  159: 
+</span><span class="">  160: =back
 </span><span class="">  161: 
-</span><span class="">  162: 	# Get the current year from the system clock rather than using
-</span><span class="">  163: 	# a hardcoded value that would become stale each year
-</span><span class="">  164: 	my $current_year = (localtime)[5] + 1900;
+</span><span class="">  162: =head3 Returns
+</span><span class="">  163: 
+</span><span class="">  164: Age in years as an integer.
 </span><span class="">  165: 
-</span><span class="">  166: 	croak &#39;Birth year required&#39;          unless defined $birth_year;
-</span><span class="">  167: 	croak &#39;Birth year must be a number&#39;  unless $birth_year =~ /^\d+$/;
-</span><span class="">  168: 
-</span><span class="">  169: 	# Upper bound is the current year &acirc;&#128;&#148; you cannot be born in the future
-</span><span class="">  170: 	croak &#39;Birth year out of range&#39;
-</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  171: 		unless $birth_year &gt;= $MIN_BIRTH_YEAR &amp;&amp; $birth_year &lt;= $current_year;
+</span><span class="">  166: =head3 MESSAGES
+</span><span class="">  167: 
+</span><span class="">  168: =over 4
+</span><span class="">  169: 
+</span><span class="">  170: =item C&lt;Birth year required&gt;
+</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  171: 
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 6, Killed: 0, Survived: 6)</summary>
@@ -642,8 +642,8 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  172: 
-</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values.">  173: 	return $current_year - $birth_year;
+<span class="">  172: No year was given.
+</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths.">  173: 
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -665,54 +665,54 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  174: }
+<span class="">  174: =item C&lt;Birth year must be a number&gt;
 </span><span class="">  175: 
-</span><span class="">  176: =head2 process_names
+</span><span class="">  176: The year is not made of digits only.
 </span><span class="">  177: 
-</span><span class="">  178: Process a list of names and return the count of non-empty entries.
+</span><span class="">  178: =item C&lt;Birth year out of range&gt;
 </span><span class="">  179: 
-</span><span class="">  180:     my $count = $obj-&gt;process_names([&#39;Alice&#39;, &#39;Bob&#39;, &#39;&#39;]);
+</span><span class="">  180: The year is before the minimum or after this year.
 </span><span class="">  181: 
-</span><span class="">  182: =head3 Arguments
+</span><span class="">  182: =back
 </span><span class="">  183: 
-</span><span class="">  184: =over 4
+</span><span class="">  184: =head3 API specification
 </span><span class="">  185: 
-</span><span class="">  186: =item * C&lt;$names&gt;
+</span><span class="">  186: =head4 input
 </span><span class="">  187: 
-</span><span class="">  188: Arrayref of name strings. Required.
-</span><span class="">  189: 
-</span><span class="">  190: =back
-</span><span class="">  191: 
-</span><span class="">  192: =head3 Returns
-</span><span class="">  193: 
-</span><span class="">  194: Count of non-empty name strings as an integer.
-</span><span class="">  195: 
-</span><span class="">  196: =head3 API specification
-</span><span class="">  197: 
-</span><span class="">  198: =head4 input
-</span><span class="">  199: 
-</span><span class="">  200:     {
-</span><span class="">  201:         self  =&gt; { type =&gt; OBJECT,   isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
-</span><span class="">  202:         names =&gt; { type =&gt; ARRAYREF },
-</span><span class="">  203:     }
-</span><span class="">  204: 
-</span><span class="">  205: =head4 output
-</span><span class="">  206: 
-</span><span class="">  207:     { type =&gt; SCALAR, min =&gt; 0 }
+</span><span class="">  188:     {
+</span><span class="">  189:         self       =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
+</span><span class="">  190:         birth_year =&gt; { type =&gt; SCALAR, min =&gt; 1900 },
+</span><span class="">  191:     }
+</span><span class="">  192: 
+</span><span class="">  193: =head4 output
+</span><span class="">  194: 
+</span><span class="">  195:     { type =&gt; SCALAR }
+</span><span class="">  196: 
+</span><span class="">  197: =cut
+</span><span class="">  198: 
+</span><span class="">  199: sub calculate_age {
+</span><span class="">  200: 	my ($self, $birth_year) = @_;
+</span><span class="">  201: 
+</span><span class="">  202: 	# Get the current year from the system clock rather than using
+</span><span class="">  203: 	# a hardcoded value that would become stale each year
+</span><span class="">  204: 	my $current_year = (localtime)[5] + 1900;
+</span><span class="">  205: 
+</span><span class="">  206: 	croak &#39;Birth year required&#39;          unless defined $birth_year;
+</span><span class="">  207: 	croak &#39;Birth year must be a number&#39;  unless $birth_year =~ /^\d+$/;
 </span><span class="">  208: 
-</span><span class="">  209: =cut
-</span><span class="">  210: 
-</span><span class="">  211: sub process_names {
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">212 → 219 → 224</span></span>  212: 	my ($self, $names) = @_;
-</span><span class="">  213: 
-</span><span class="">  214: 	croak &#39;Names required&#39;                    unless defined $names;
-</span><span class="">  215: 	croak &#39;Names must be an array reference&#39;  unless ref($names) eq &#39;ARRAY&#39;;
-</span><span class="">  216: 
-</span><span class="">  217: 	# Count only non-empty name strings &acirc;&#128;&#148; undef and &#39;&#39; are skipped
-</span><span class="">  218: 	my $count = 0;
-</span><span class="">  219: 	for my $name (@{$names}) {
-</span><span class="">  220: 		# Increment only for defined, non-empty entries
-</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  221: 		$count++ if defined($name) &amp;&amp; length($name) &gt; 0;
+</span><span class="">  209: 	# Upper bound is the current year &acirc;&#128;&#148; you cannot be born in the future
+</span><span class="">  210: 	croak &#39;Birth year out of range&#39;
+</span><span class="">  211: 		unless $birth_year &gt;= $MIN_BIRTH_YEAR &amp;&amp; $birth_year &lt;= $current_year;
+</span><span class="">  212: 
+</span><span class="">  213: 	return $current_year - $birth_year;
+</span><span class="">  214: }
+</span><span class="">  215: 
+</span><span class="">  216: =head2 process_names
+</span><span class="">  217: 
+</span><span class="">  218: Process a list of names and return the count of non-empty entries.
+</span><span class="">  219: 
+</span><span class="">  220:     my $count = $obj-&gt;process_names([&#39;Alice&#39;, &#39;Bob&#39;, &#39;&#39;]);
+</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  221: 
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 3, Killed: 0, Survived: 3)</summary>
@@ -742,9 +742,9 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  222: 	}
+<span class="">  222: =head3 Arguments
 </span><span class="">  223: 
-</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values.">  224: 	return $count;
+</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths.">  224: =over 4
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -766,53 +766,53 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  225: }
-</span><span class="">  226: 
-</span><span class="">  227: =head2 set_config
-</span><span class="">  228: 
-</span><span class="">  229: Store a configuration hashref on the object.
-</span><span class="">  230: 
-</span><span class="">  231:     $obj-&gt;set_config({ timeout =&gt; 30, retries =&gt; 3 });
-</span><span class="">  232: 
-</span><span class="">  233: =head3 Arguments
-</span><span class="">  234: 
-</span><span class="">  235: =over 4
-</span><span class="">  236: 
-</span><span class="">  237: =item * C&lt;$config&gt;
-</span><span class="">  238: 
-</span><span class="">  239: Hashref of configuration options. Required.
-</span><span class="">  240: 
-</span><span class="">  241: =back
-</span><span class="">  242: 
-</span><span class="">  243: =head3 Returns
-</span><span class="">  244: 
-</span><span class="">  245: 1 on success. Croaks if C&lt;$config&gt; is absent or not a hashref.
-</span><span class="">  246: 
-</span><span class="">  247: =head3 API specification
-</span><span class="">  248: 
-</span><span class="">  249: =head4 input
-</span><span class="">  250: 
-</span><span class="">  251:     {
-</span><span class="">  252:         self   =&gt; { type =&gt; OBJECT,  isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
-</span><span class="">  253:         config =&gt; { type =&gt; HASHREF },
-</span><span class="">  254:     }
-</span><span class="">  255: 
-</span><span class="">  256: =head4 output
-</span><span class="">  257: 
-</span><span class="">  258:     { type =&gt; SCALAR }
-</span><span class="">  259: 
-</span><span class="">  260: =cut
-</span><span class="">  261: 
-</span><span class="">  262: sub set_config {
-</span><span class="">  263: 	my ($self, $config) = @_;
+<span class="">  225: 
+</span><span class="">  226: =item * C&lt;$names&gt;
+</span><span class="">  227: 
+</span><span class="">  228: Arrayref of name strings. Required.
+</span><span class="">  229: 
+</span><span class="">  230: =back
+</span><span class="">  231: 
+</span><span class="">  232: =head3 Returns
+</span><span class="">  233: 
+</span><span class="">  234: Count of non-empty name strings as an integer.
+</span><span class="">  235: 
+</span><span class="">  236: =head3 MESSAGES
+</span><span class="">  237: 
+</span><span class="">  238: =over 4
+</span><span class="">  239: 
+</span><span class="">  240: =item C&lt;Names required&gt;
+</span><span class="">  241: 
+</span><span class="">  242: No list was given.
+</span><span class="">  243: 
+</span><span class="">  244: =item C&lt;Names must be an array reference&gt;
+</span><span class="">  245: 
+</span><span class="">  246: The list is not an arrayref.
+</span><span class="">  247: 
+</span><span class="">  248: =back
+</span><span class="">  249: 
+</span><span class="">  250: =head3 API specification
+</span><span class="">  251: 
+</span><span class="">  252: =head4 input
+</span><span class="">  253: 
+</span><span class="">  254:     {
+</span><span class="">  255:         self  =&gt; { type =&gt; OBJECT,   isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
+</span><span class="">  256:         names =&gt; { type =&gt; ARRAYREF },
+</span><span class="">  257:     }
+</span><span class="">  258: 
+</span><span class="">  259: =head4 output
+</span><span class="">  260: 
+</span><span class="">  261:     { type =&gt; SCALAR, min =&gt; 0 }
+</span><span class="">  262: 
+</span><span class="">  263: =cut
 </span><span class="">  264: 
-</span><span class="">  265: 	croak &#39;Config required&#39;                  unless defined $config;
-</span><span class="">  266: 	croak &#39;Config must be a hash reference&#39;  unless ref($config) eq &#39;HASH&#39;;
+</span><span class="">  265: sub process_names {
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">266 → 273 → 278</span></span>  266: 	my ($self, $names) = @_;
 </span><span class="">  267: 
-</span><span class="">  268: 	# Store the config hashref directly &acirc;&#128;&#148; callers own the data
-</span><span class="">  269: 	$self-&gt;{config} = $config;
+</span><span class="">  268: 	croak &#39;Names required&#39;                    unless defined $names;
+</span><span class="">  269: 	croak &#39;Names must be an array reference&#39;  unless ref($names) eq &#39;ARRAY&#39;;
 </span><span class="">  270: 
-</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths.">  271: 	return 1;
+</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values.">  271: 	# Count only non-empty name strings &acirc;&#128;&#148; undef and &#39;&#39; are skipped
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -834,54 +834,54 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  272: }
-</span><span class="">  273: 
-</span><span class="">  274: =head2 greet
-</span><span class="">  275: 
-</span><span class="">  276: Generate a greeting message for a named person.
+<span class="">  272: 	my $count = 0;
+</span><span class="">  273: 	for my $name (@{$names}) {
+</span><span class="">  274: 		# Increment only for defined, non-empty entries
+</span><span class="">  275: 		$count++ if defined($name) &amp;&amp; length($name) &gt; 0;
+</span><span class="">  276: 	}
 </span><span class="">  277: 
-</span><span class="">  278:     my $msg = $obj-&gt;greet(&#39;Alice&#39;);
-</span><span class="">  279:     my $msg = $obj-&gt;greet(&#39;Alice&#39;, &#39;Good morning&#39;);
+</span><span class="">  278: 	return $count;
+</span><span class="">  279: }
 </span><span class="">  280: 
-</span><span class="">  281: =head3 Arguments
+</span><span class="">  281: =head2 set_config
 </span><span class="">  282: 
-</span><span class="">  283: =over 4
+</span><span class="">  283: Store a configuration hashref on the object.
 </span><span class="">  284: 
-</span><span class="">  285: =item * C&lt;$name&gt;
+</span><span class="">  285:     $obj-&gt;set_config({ timeout =&gt; 30, retries =&gt; 3 });
 </span><span class="">  286: 
-</span><span class="">  287: String (C&lt;$MIN_NAME_LEN&gt;-C&lt;$MAX_NAME_LEN&gt; chars). Required.
+</span><span class="">  287: =head3 Arguments
 </span><span class="">  288: 
-</span><span class="">  289: =item * C&lt;$greeting&gt;
+</span><span class="">  289: =over 4
 </span><span class="">  290: 
-</span><span class="">  291: String. Optional - defaults to C&lt;&quot;Hello&quot;&gt;.
+</span><span class="">  291: =item * C&lt;$config&gt;
 </span><span class="">  292: 
-</span><span class="">  293: =back
+</span><span class="">  293: Hashref of configuration options. Required.
 </span><span class="">  294: 
-</span><span class="">  295: =head3 Returns
+</span><span class="">  295: =back
 </span><span class="">  296: 
-</span><span class="">  297: Greeting string of the form C&lt;&quot;$greeting, $name!&quot;&gt;.
+</span><span class="">  297: =head3 Returns
 </span><span class="">  298: 
-</span><span class="">  299: =head3 API specification
+</span><span class="">  299: 1 on success. Croaks if C&lt;$config&gt; is absent or not a hashref.
 </span><span class="">  300: 
-</span><span class="">  301: =head4 input
+</span><span class="">  301: =head3 MESSAGES
 </span><span class="">  302: 
-</span><span class="">  303:     {
-</span><span class="">  304:         self     =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
-</span><span class="">  305:         name     =&gt; { type =&gt; SCALAR, min =&gt; 1, max =&gt; 50 },
-</span><span class="">  306:         greeting =&gt; { type =&gt; SCALAR, optional =&gt; 1 },
-</span><span class="">  307:     }
+</span><span class="">  303: =over 4
+</span><span class="">  304: 
+</span><span class="">  305: =item C&lt;Config required&gt;
+</span><span class="">  306: 
+</span><span class="">  307: No configuration was given.
 </span><span class="">  308: 
-</span><span class="">  309: =head4 output
+</span><span class="">  309: =item C&lt;Config must be a hash reference&gt;
 </span><span class="">  310: 
-</span><span class="">  311:     { type =&gt; SCALAR }
+</span><span class="">  311: The configuration is not a hashref.
 </span><span class="">  312: 
-</span><span class="">  313: =cut
+</span><span class="">  313: =back
 </span><span class="">  314: 
-</span><span class="">  315: sub greet {
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">316 → 323 → 328</span></span>  316: 	my ($self, $name, $greeting) = @_;
-</span><span class="">  317: 
-</span><span class="">  318: 	croak &#39;Name is required&#39;        unless defined $name;
-</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  319: 	croak &#39;Name must be a string&#39;   if ref($name);
+</span><span class="">  315: =head3 API specification
+</span><span class="">  316: 
+</span><span class="">  317: =head4 input
+</span><span class="">  318: 
+</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  319:     {
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 3, Killed: 0, Survived: 3)</summary>
@@ -911,7 +911,7 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  320: 	croak &#39;Name too short&#39;          unless length($name) &gt;= $MIN_NAME_LEN;
+<span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  320:         self   =&gt; { type =&gt; OBJECT,  isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 3, Killed: 0, Survived: 3)</summary>
@@ -941,11 +941,11 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  321: 	croak &#39;Name too long&#39;           unless length($name) &lt;= $MAX_NAME_LEN;
-</span><span class="">  322: 
-</span><span class="">  323: 	if(defined $greeting) {
-</span><span class="">  324: 		croak &#39;Greeting must be a string&#39; if ref($greeting);
-</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths.">  325: 	}
+<span class="">  321:         config =&gt; { type =&gt; HASHREF },
+</span><span class="">  322:     }
+</span><span class="">  323: 
+</span><span class="">  324: =head4 output
+</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths.">  325: 
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -967,49 +967,49 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  326: 
-</span><span class="">  327: 	# Apply default greeting when caller does not supply one
-</span><span class="">  328: 	$greeting ||= &#39;Hello&#39;;
+<span class="">  326:     { type =&gt; SCALAR }
+</span><span class="">  327: 
+</span><span class="">  328: =cut
 </span><span class="">  329: 
-</span><span class="">  330: 	return &quot;$greeting, $name!&quot;;
-</span><span class="">  331: }
+</span><span class="">  330: sub set_config {
+</span><span class="">  331: 	my ($self, $config) = @_;
 </span><span class="">  332: 
-</span><span class="">  333: =head2 check_flag
-</span><span class="">  334: 
-</span><span class="">  335: Return a normalised boolean for a flag value.
-</span><span class="">  336: 
-</span><span class="">  337:     my $result = $obj-&gt;check_flag(1);   # returns 1
-</span><span class="">  338:     my $result = $obj-&gt;check_flag(0);   # returns 0
-</span><span class="">  339: 
-</span><span class="">  340: =head3 Arguments
+</span><span class="">  333: 	croak &#39;Config required&#39;                  unless defined $config;
+</span><span class="">  334: 	croak &#39;Config must be a hash reference&#39;  unless ref($config) eq &#39;HASH&#39;;
+</span><span class="">  335: 
+</span><span class="">  336: 	# Store the config hashref directly &acirc;&#128;&#148; callers own the data
+</span><span class="">  337: 	$self-&gt;{config} = $config;
+</span><span class="">  338: 
+</span><span class="">  339: 	return 1;
+</span><span class="">  340: }
 </span><span class="">  341: 
-</span><span class="">  342: =over 4
+</span><span class="">  342: =head2 greet
 </span><span class="">  343: 
-</span><span class="">  344: =item * C&lt;$enabled&gt;
+</span><span class="">  344: Generate a greeting message for a named person.
 </span><span class="">  345: 
-</span><span class="">  346: Boolean scalar.
-</span><span class="">  347: 
-</span><span class="">  348: =back
-</span><span class="">  349: 
-</span><span class="">  350: =head3 Returns
-</span><span class="">  351: 
-</span><span class="">  352: 1 if C&lt;$enabled&gt; is true, 0 otherwise.
-</span><span class="">  353: 
-</span><span class="">  354: =head3 API specification
-</span><span class="">  355: 
-</span><span class="">  356: =head4 input
-</span><span class="">  357: 
-</span><span class="">  358:     {
-</span><span class="">  359:         self    =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
-</span><span class="">  360:         enabled =&gt; { type =&gt; &#39;any&#39;, optional =&gt; 1 },
-</span><span class="">  361:     }
+</span><span class="">  346:     my $msg = $obj-&gt;greet(&#39;Alice&#39;);
+</span><span class="">  347:     my $msg = $obj-&gt;greet(&#39;Alice&#39;, &#39;Good morning&#39;);
+</span><span class="">  348: 
+</span><span class="">  349: =head3 Arguments
+</span><span class="">  350: 
+</span><span class="">  351: =over 4
+</span><span class="">  352: 
+</span><span class="">  353: =item * C&lt;$name&gt;
+</span><span class="">  354: 
+</span><span class="">  355: String (C&lt;$MIN_NAME_LEN&gt;-C&lt;$MAX_NAME_LEN&gt; chars). Required.
+</span><span class="">  356: 
+</span><span class="">  357: =item * C&lt;$greeting&gt;
+</span><span class="">  358: 
+</span><span class="">  359: String. Optional - defaults to C&lt;&quot;Hello&quot;&gt;.
+</span><span class="">  360: 
+</span><span class="">  361: =back
 </span><span class="">  362: 
-</span><span class="">  363: =head4 output
+</span><span class="">  363: =head3 Returns
 </span><span class="">  364: 
-</span><span class="">  365:     { type =&gt; SCALAR }
+</span><span class="">  365: Greeting string of the form C&lt;&quot;$greeting, $name!&quot;&gt;.
 </span><span class="">  366: 
-</span><span class="">  367: =cut
-</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values.">  368: 
+</span><span class="">  367: =head3 MESSAGES
+</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths.">  368: 
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -1031,56 +1031,56 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  369: sub check_flag {
-</span><span class="">  370: 	my ($self, $enabled) = @_;
-</span><span class="">  371: 
-</span><span class="">  372: 	# Normalise any truthy/falsy value to a strict 1 or 0
-</span><span class="">  373: 	return $enabled ? 1 : 0;
-</span><span class="">  374: }
-</span><span class="">  375: 
-</span><span class="">  376: =head2 validate_score
-</span><span class="">  377: 
-</span><span class="">  378: Validate a numeric test score and return a pass/fail string.
-</span><span class="">  379: 
-</span><span class="">  380:     my $status = $obj-&gt;validate_score(75.5);  # returns &#39;Pass&#39;
-</span><span class="">  381:     my $status = $obj-&gt;validate_score(45.0);  # returns &#39;Fail&#39;
+<span class="">  369: =over 4
+</span><span class="">  370: 
+</span><span class="">  371: =item C&lt;Name is required&gt;
+</span><span class="">  372: 
+</span><span class="">  373: No name was given.
+</span><span class="">  374: 
+</span><span class="">  375: =item C&lt;Name must be a string&gt;
+</span><span class="">  376: 
+</span><span class="">  377: The name is a reference.
+</span><span class="">  378: 
+</span><span class="">  379: =item C&lt;Name too short&gt;
+</span><span class="">  380: 
+</span><span class="">  381: The name is empty.
 </span><span class="">  382: 
-</span><span class="">  383: =head3 Arguments
+</span><span class="">  383: =item C&lt;Name too long&gt;
 </span><span class="">  384: 
-</span><span class="">  385: =over 4
+</span><span class="">  385: The name is longer than the maximum.
 </span><span class="">  386: 
-</span><span class="">  387: =item * C&lt;$score&gt;
+</span><span class="">  387: =item C&lt;Greeting must be a string&gt;
 </span><span class="">  388: 
-</span><span class="">  389: Number (C&lt;$MIN_SCORE&gt;-C&lt;$MAX_SCORE&gt;). Required.
+</span><span class="">  389: The greeting is a reference.
 </span><span class="">  390: 
 </span><span class="">  391: =back
 </span><span class="">  392: 
-</span><span class="">  393: =head3 Returns
+</span><span class="">  393: =head3 API specification
 </span><span class="">  394: 
-</span><span class="">  395: The string C&lt;&#39;Pass&#39;&gt; if the score meets or exceeds C&lt;$PASS_THRESHOLD&gt;,
-</span><span class="">  396: C&lt;&#39;Fail&#39;&gt; otherwise. Croaks on invalid input.
-</span><span class="">  397: 
-</span><span class="">  398: =head3 API specification
-</span><span class="">  399: 
-</span><span class="">  400: =head4 input
-</span><span class="">  401: 
-</span><span class="">  402:     {
-</span><span class="">  403:         self  =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
-</span><span class="">  404:         score =&gt; { type =&gt; &#39;number&#39;, min =&gt; 0.0, max =&gt; 100.0 },
-</span><span class="">  405:     }
+</span><span class="">  395: =head4 input
+</span><span class="">  396: 
+</span><span class="">  397:     {
+</span><span class="">  398:         self     =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
+</span><span class="">  399:         name     =&gt; { type =&gt; SCALAR, min =&gt; 1, max =&gt; 50 },
+</span><span class="">  400:         greeting =&gt; { type =&gt; SCALAR, optional =&gt; 1 },
+</span><span class="">  401:     }
+</span><span class="">  402: 
+</span><span class="">  403: =head4 output
+</span><span class="">  404: 
+</span><span class="">  405:     { type =&gt; SCALAR }
 </span><span class="">  406: 
-</span><span class="">  407: =head4 output
+</span><span class="">  407: =cut
 </span><span class="">  408: 
-</span><span class="">  409:     { type =&gt; SCALAR }
-</span><span class="">  410: 
-</span><span class="">  411: =cut
-</span><span class="">  412: 
-</span><span class="">  413: sub validate_score {
-</span><span class="">  414: 	my ($self, $score) = @_;
-</span><span class="">  415: 
-</span><span class="">  416: 	croak &#39;Score is required&#39;    unless defined $score;
-</span><span class="">  417: 
-</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  418: 	# Accept integers, decimals, and values like &#39;.5&#39; but not &#39;1.2.3&#39;
+</span><span class="">  409: sub greet {
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">410 → 417 → 422</span></span>  410: 	my ($self, $name, $greeting) = @_;
+</span><span class="">  411: 
+</span><span class="">  412: 	croak &#39;Name is required&#39;        unless defined $name;
+</span><span class="">  413: 	croak &#39;Name must be a string&#39;   if ref($name);
+</span><span class="">  414: 	croak &#39;Name too short&#39;          unless length($name) &gt;= $MIN_NAME_LEN;
+</span><span class="">  415: 	croak &#39;Name too long&#39;           unless length($name) &lt;= $MAX_NAME_LEN;
+</span><span class="">  416: 
+</span><span class="">  417: 	if(defined $greeting) {
+</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  418: 		croak &#39;Greeting must be a string&#39; if ref($greeting);
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 6, Killed: 0, Survived: 6)</summary>
@@ -1134,9 +1134,9 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  419: 	croak &#39;Score must be numeric&#39;
-</span><span class="">  420: 		unless $score =~ /^(?:\d+\.?\d*|\.\d+)$/;
-</span><span class="survived-3 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths. Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one).">  421: 
+<span class="">  419: 	}
+</span><span class="">  420: 
+</span><span class="survived-3 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one). Boolean logic mutation survived. Add tests covering both true and false paths.">  421: 	# Apply default greeting when caller does not supply one
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 5, Killed: 0, Survived: 5)</summary>
@@ -1182,51 +1182,51 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  422: 	croak &#39;Score out of range&#39;
-</span><span class="">  423: 		unless $score &gt;= $MIN_SCORE &amp;&amp; $score &lt;= $MAX_SCORE;
-</span><span class="">  424: 
-</span><span class="">  425: 	# Compare against the pass threshold constant
-</span><span class="">  426: 	return $score &gt;= $PASS_THRESHOLD ? &#39;Pass&#39; : &#39;Fail&#39;;
-</span><span class="">  427: }
+<span class="">  422: 	$greeting ||= &#39;Hello&#39;;
+</span><span class="">  423: 
+</span><span class="">  424: 	return &quot;$greeting, $name!&quot;;
+</span><span class="">  425: }
+</span><span class="">  426: 
+</span><span class="">  427: =head2 check_flag
 </span><span class="">  428: 
-</span><span class="">  429: =head2 mysterious_method
+</span><span class="">  429: Return a normalised boolean for a flag value.
 </span><span class="">  430: 
-</span><span class="">  431: A deliberately under-validated method used to test that
-</span><span class="">  432: L&lt;App::Test::Generator::SchemaExtractor&gt; correctly assigns low
-</span><span class="">  433: confidence when validation is absent.
-</span><span class="">  434: 
-</span><span class="">  435: =head3 Arguments
-</span><span class="">  436: 
-</span><span class="">  437: =over 4
-</span><span class="">  438: 
-</span><span class="">  439: =item * C&lt;$thing&gt;
-</span><span class="">  440: 
-</span><span class="">  441: A value to double. No type validation is performed intentionally.
-</span><span class="">  442: 
-</span><span class="">  443: =back
-</span><span class="">  444: 
-</span><span class="">  445: =head3 Returns
-</span><span class="">  446: 
-</span><span class="">  447: C&lt;$thing * 2&gt;.
-</span><span class="">  448: 
-</span><span class="">  449: =head3 API specification
-</span><span class="">  450: 
-</span><span class="">  451: =head4 input
-</span><span class="">  452: 
-</span><span class="">  453:     {
-</span><span class="">  454:         self  =&gt; { type =&gt; OBJECT },
-</span><span class="">  455:         thing =&gt; { type =&gt; &#39;any&#39; },
-</span><span class="">  456:     }
-</span><span class="">  457: 
-</span><span class="">  458: =head4 output
-</span><span class="">  459: 
-</span><span class="">  460:     { type =&gt; &#39;number&#39; }
-</span><span class="">  461: 
-</span><span class="">  462: =cut
-</span><span class="">  463: 
-</span><span class="">  464: sub mysterious_method {
-</span><span class="">  465: 	my ($self, $thing) = @_;
-</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths.">  466: 
+</span><span class="">  431:     my $result = $obj-&gt;check_flag(1);   # returns 1
+</span><span class="">  432:     my $result = $obj-&gt;check_flag(0);   # returns 0
+</span><span class="">  433: 
+</span><span class="">  434: =head3 Arguments
+</span><span class="">  435: 
+</span><span class="">  436: =over 4
+</span><span class="">  437: 
+</span><span class="">  438: =item * C&lt;$enabled&gt;
+</span><span class="">  439: 
+</span><span class="">  440: Boolean scalar.
+</span><span class="">  441: 
+</span><span class="">  442: =back
+</span><span class="">  443: 
+</span><span class="">  444: =head3 Returns
+</span><span class="">  445: 
+</span><span class="">  446: 1 if C&lt;$enabled&gt; is true, 0 otherwise.
+</span><span class="">  447: 
+</span><span class="">  448: =head3 API specification
+</span><span class="">  449: 
+</span><span class="">  450: =head4 input
+</span><span class="">  451: 
+</span><span class="">  452:     {
+</span><span class="">  453:         self    =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
+</span><span class="">  454:         enabled =&gt; { type =&gt; &#39;any&#39;, optional =&gt; 1 },
+</span><span class="">  455:     }
+</span><span class="">  456: 
+</span><span class="">  457: =head4 output
+</span><span class="">  458: 
+</span><span class="">  459:     { type =&gt; SCALAR }
+</span><span class="">  460: 
+</span><span class="">  461: =cut
+</span><span class="">  462: 
+</span><span class="">  463: sub check_flag {
+</span><span class="">  464: 	my ($self, $enabled) = @_;
+</span><span class="">  465: 
+</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths.">  466: 	# Normalise any truthy/falsy value to a strict 1 or 0
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -1248,24 +1248,136 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </pre>
 								</div>
 							</li></ul></details>
-<span class="">  467: 	# Intentionally unvalidated &acirc;&#128;&#148; used to verify that SchemaExtractor
-</span><span class="">  468: 	# flags low-confidence schemas when no validation logic is present.
-</span><span class="">  469: 	# Callers passing non-numeric values will trigger a Perl warning;
-</span><span class="">  470: 	# this is expected behaviour for this test fixture.
-</span><span class="">  471: 	return $thing * 2;
-</span><span class="">  472: }
+<span class="">  467: 	return $enabled ? 1 : 0;
+</span><span class="">  468: }
+</span><span class="">  469: 
+</span><span class="">  470: =head2 validate_score
+</span><span class="">  471: 
+</span><span class="">  472: Validate a numeric test score and return a pass/fail string.
 </span><span class="">  473: 
-</span><span class="">  474: =head1 AUTHOR
-</span><span class="">  475: 
-</span><span class="">  476: Example Author
-</span><span class="">  477: 
-</span><span class="">  478: =head1 LICENSE
-</span><span class="">  479: 
-</span><span class="">  480: This is free software.
-</span><span class="">  481: 
-</span><span class="">  482: =cut
-</span><span class="">  483: 
-</span><span class="">  484: 1;
+</span><span class="">  474:     my $status = $obj-&gt;validate_score(75.5);  # returns &#39;Pass&#39;
+</span><span class="">  475:     my $status = $obj-&gt;validate_score(45.0);  # returns &#39;Fail&#39;
+</span><span class="">  476: 
+</span><span class="">  477: =head3 Arguments
+</span><span class="">  478: 
+</span><span class="">  479: =over 4
+</span><span class="">  480: 
+</span><span class="">  481: =item * C&lt;$score&gt;
+</span><span class="">  482: 
+</span><span class="">  483: Number (C&lt;$MIN_SCORE&gt;-C&lt;$MAX_SCORE&gt;). Required.
+</span><span class="">  484: 
+</span><span class="">  485: =back
+</span><span class="">  486: 
+</span><span class="">  487: =head3 Returns
+</span><span class="">  488: 
+</span><span class="">  489: The string C&lt;&#39;Pass&#39;&gt; if the score meets or exceeds C&lt;$PASS_THRESHOLD&gt;,
+</span><span class="">  490: C&lt;&#39;Fail&#39;&gt; otherwise. Croaks on invalid input.
+</span><span class="">  491: 
+</span><span class="">  492: =head3 MESSAGES
+</span><span class="">  493: 
+</span><span class="">  494: =over 4
+</span><span class="">  495: 
+</span><span class="">  496: =item C&lt;Score is required&gt;
+</span><span class="">  497: 
+</span><span class="">  498: No score was given.
+</span><span class="">  499: 
+</span><span class="">  500: =item C&lt;Score must be numeric&gt;
+</span><span class="">  501: 
+</span><span class="">  502: The score is not a plain unsigned decimal number.
+</span><span class="">  503: 
+</span><span class="">  504: =item C&lt;Score out of range&gt;
+</span><span class="">  505: 
+</span><span class="">  506: The score is above the maximum.
+</span><span class="">  507: 
+</span><span class="">  508: =back
+</span><span class="">  509: 
+</span><span class="">  510: =head3 API specification
+</span><span class="">  511: 
+</span><span class="">  512: =head4 input
+</span><span class="">  513: 
+</span><span class="">  514:     {
+</span><span class="">  515:         self  =&gt; { type =&gt; OBJECT, isa =&gt; &#39;App::Test::Generator::Sample::Module&#39; },
+</span><span class="">  516:         score =&gt; { type =&gt; &#39;number&#39;, min =&gt; 0.0, max =&gt; 100.0 },
+</span><span class="">  517:     }
+</span><span class="">  518: 
+</span><span class="">  519: =head4 output
+</span><span class="">  520: 
+</span><span class="">  521:     { type =&gt; SCALAR }
+</span><span class="">  522: 
+</span><span class="">  523: =cut
+</span><span class="">  524: 
+</span><span class="">  525: sub validate_score {
+</span><span class="">  526: 	my ($self, $score) = @_;
+</span><span class="">  527: 
+</span><span class="">  528: 	croak &#39;Score is required&#39;    unless defined $score;
+</span><span class="">  529: 
+</span><span class="">  530: 	# Accept integers, decimals, and values like &#39;.5&#39; but not &#39;1.2.3&#39;
+</span><span class="">  531: 	croak &#39;Score must be numeric&#39;
+</span><span class="">  532: 		unless $score =~ /^(?:\d+\.?\d*|\.\d+)$/;
+</span><span class="">  533: 
+</span><span class="">  534: 	croak &#39;Score out of range&#39;
+</span><span class="">  535: 		unless $score &gt;= $MIN_SCORE &amp;&amp; $score &lt;= $MAX_SCORE;
+</span><span class="">  536: 
+</span><span class="">  537: 	# Compare against the pass threshold constant
+</span><span class="">  538: 	return $score &gt;= $PASS_THRESHOLD ? &#39;Pass&#39; : &#39;Fail&#39;;
+</span><span class="">  539: }
+</span><span class="">  540: 
+</span><span class="">  541: =head2 mysterious_method
+</span><span class="">  542: 
+</span><span class="">  543: A deliberately under-validated method used to test that
+</span><span class="">  544: L&lt;App::Test::Generator::SchemaExtractor&gt; correctly assigns low
+</span><span class="">  545: confidence when validation is absent.
+</span><span class="">  546: 
+</span><span class="">  547: =head3 Arguments
+</span><span class="">  548: 
+</span><span class="">  549: =over 4
+</span><span class="">  550: 
+</span><span class="">  551: =item * C&lt;$thing&gt;
+</span><span class="">  552: 
+</span><span class="">  553: A value to double. No type validation is performed intentionally.
+</span><span class="">  554: 
+</span><span class="">  555: =back
+</span><span class="">  556: 
+</span><span class="">  557: =head3 Returns
+</span><span class="">  558: 
+</span><span class="">  559: C&lt;$thing * 2&gt;.
+</span><span class="">  560: 
+</span><span class="">  561: =head3 API specification
+</span><span class="">  562: 
+</span><span class="">  563: =head4 input
+</span><span class="">  564: 
+</span><span class="">  565:     {
+</span><span class="">  566:         self  =&gt; { type =&gt; OBJECT },
+</span><span class="">  567:         thing =&gt; { type =&gt; &#39;any&#39; },
+</span><span class="">  568:     }
+</span><span class="">  569: 
+</span><span class="">  570: =head4 output
+</span><span class="">  571: 
+</span><span class="">  572:     { type =&gt; &#39;number&#39; }
+</span><span class="">  573: 
+</span><span class="">  574: =cut
+</span><span class="">  575: 
+</span><span class="">  576: sub mysterious_method {
+</span><span class="">  577: 	my ($self, $thing) = @_;
+</span><span class="">  578: 
+</span><span class="">  579: 	# Intentionally unvalidated &acirc;&#128;&#148; used to verify that SchemaExtractor
+</span><span class="">  580: 	# flags low-confidence schemas when no validation logic is present.
+</span><span class="">  581: 	# Callers passing non-numeric values will trigger a Perl warning;
+</span><span class="">  582: 	# this is expected behaviour for this test fixture.
+</span><span class="">  583: 	return $thing * 2;
+</span><span class="">  584: }
+</span><span class="">  585: 
+</span><span class="">  586: =head1 AUTHOR
+</span><span class="">  587: 
+</span><span class="">  588: Example Author
+</span><span class="">  589: 
+</span><span class="">  590: =head1 LICENSE
+</span><span class="">  591: 
+</span><span class="">  592: This is free software.
+</span><span class="">  593: 
+</span><span class="">  594: =cut
+</span><span class="">  595: 
+</span><span class="">  596: 1;
 </span></pre>
 
 <script>
