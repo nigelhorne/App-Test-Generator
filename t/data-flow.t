@@ -1645,7 +1645,10 @@ subtest 'DF71 - save_corpus and load_corpus while another handle holds LOCK_EX' 
 	_saved_fuzzer($path, seed => $SEED);
 	my $before = _read_bytes($path);
 
-	open(my $holder, '<', $path) or die "Cannot read $path: $!";
+	open(my $holder, '<:raw', $path) or die "Cannot read $path: $!";
+	# Read through the handle that holds the lock: MSWin32 locks are
+	# mandatory, so any other handle is refused
+	my $held_bytes = sub { seek($holder, 0, 0) or die "seek: $!"; local $/; return scalar <$holder> };
 	SKIP: {
 		skip 'flock is not available here', 6
 			unless eval { flock($holder, LOCK_EX | LOCK_NB) };
@@ -1653,7 +1656,7 @@ subtest 'DF71 - save_corpus and load_corpus while another handle holds LOCK_EX' 
 		$other->run();
 		my ($err, $fds_before, $fds_after) = _fd_delta(sub { $other->save_corpus($path) });
 		like($err, qr/^Cannot write corpus to \Q$path\E: /, 'save_corpus refuses while the file is locked');
-		ok(_read_bytes($path) eq $before, 'the locked file is not truncated or rewritten');
+		ok($held_bytes->() eq $before, 'the locked file is not truncated or rewritten');
 		_fd_neutral_ok($fds_before, $fds_after, 'refused save_corpus');
 
 		my $loader = _fuzzer();

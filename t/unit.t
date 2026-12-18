@@ -2577,7 +2577,9 @@ subtest 'CoverageGuidedFuzzer::new - warns once when Devel::Cover cannot be load
 		$c->new(schema => {}, target_sub => sub { 1 }) for 1 .. 3;
 	};
 	local $ENV{PERL5OPT} = _perl5opt_without_cover();
-	my (undef, $stderr, $status) = _run_perl('-e', $prog);
+	# A file, not -e: MSWin32 rebuilds a command line from the list, and a
+	# multi-line program with quotes does not survive it
+	my (undef, $stderr, $status) = _run_perl(_temp_file($prog, '.pl'));
 	is($status, 0, 'the child ran');
 	my @warnings = $stderr =~ /(Devel::Cover not available; fuzzing without coverage guidance\.)/g;
 	is(scalar(@warnings), 1, 'three objects, one warning');
@@ -2663,7 +2665,9 @@ subtest 'CoverageGuidedFuzzer::save_corpus - croaks when no JSON module is insta
 	my $cwd = getcwd();
 	chdir $dir or die "chdir $dir: $!";
 	local $ENV{PERL5OPT} = _perl5opt_without_cover();
-	my ($stdout) = _run_perl('-e', $prog);
+	# A file, not -e: MSWin32 rebuilds a command line from the list, and a
+	# multi-line program with quotes does not survive it
+	my ($stdout) = _run_perl(_temp_file($prog, '.pl'));
 	chdir $cwd or die "chdir $cwd: $!";
 	like($stdout, qr/^No JSON module available; install JSON or JSON::MaybeXS at /, 'the documented message');
 	ok(!-e File::Spec->catfile($dir, 'unused.json'), 'nothing was written');
