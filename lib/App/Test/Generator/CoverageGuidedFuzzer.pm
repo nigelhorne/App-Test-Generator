@@ -637,8 +637,8 @@ sub save_corpus {
 	# before the file is emptied.  Read-write, to keep the old bytes for
 	# a rollback; a file that is write-only to us is saved without one
 	my $fh;
-	sysopen($fh, $path, O_RDWR | O_CREAT)
-		or sysopen($fh, $path, O_WRONLY | O_CREAT)
+	my $readable = sysopen($fh, $path, O_RDWR | O_CREAT);
+	$readable or sysopen($fh, $path, O_WRONLY | O_CREAT)
 		or croak "Cannot write corpus to $path: $!";
 	binmode($fh, ':raw');
 	_lock($fh, LOCK_EX) or croak "Cannot write corpus to $path: $!";
@@ -647,7 +647,7 @@ sub save_corpus {
 	# roll back to
 	my $old;
 	if(-f $fh) {
-		$old = _read_all($fh);
+		$old = _read_all($fh) if $readable;
 		truncate($fh, 0) or croak "Cannot write corpus to $path: $!";
 	}
 
@@ -666,8 +666,8 @@ sub save_corpus {
 	}
 }
 
-# The whole of a regular file opened for reading, or undef when it cannot
-# be read (a write-only handle)
+# The whole of a regular file opened for reading, or undef when a read
+# fails
 sub _read_all {
 	my ($fh) = @_;
 

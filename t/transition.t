@@ -442,8 +442,19 @@ subtest 'State: GROWING -> Trigger: minimize_corpus -> State: MINIMIZED' => sub 
 	my $buggy = _fuzzer(schema => { input => { type => 'integer', min => -50, max => 50 } },
 		target_sub => sub { die "odd\n" if $_[0] % 2; 1 });
 	$buggy->run();
+	my $fp = \&App::Test::Generator::CoverageGuidedFuzzer::_fingerprint;
+	my %distinct = map { ($fp->($_->{input}) => 1) } @{ $buggy->corpus };
+	my $missing = grep { !$distinct{ $fp->($_->{input}) } } @{ $buggy->bugs };
+	my $with_branches = grep { %{ $_->{coverage} } } @{ $buggy->corpus };
 	my $grew = $buggy->minimize_corpus();
-	cmp_ok($grew->{after}, '>', $grew->{before}, 'action: with bug inputs missing from the corpus, the new list is bigger');
+	cmp_ok($grew->{after}, '<=', $grew->{before} + $missing, 'action: the new list grows by at most the bug inputs it lacked');
+	SKIP: {
+		# Under Devel::Cover the entries carry branch data and some are
+		# dropped, which can offset the bug inputs added
+		skip 'entries have branch data (running under Devel::Cover)', 2 if $with_branches;
+		ok($missing, 'some bug inputs were missing from the corpus');
+		is($grew->{after}, scalar(keys %distinct) + $missing, 'action: with no branch data, every distinct entry is kept and the missing bug inputs are added');
+	}
 	my %kept = map { ($_->{input} => 1) } @{ $buggy->corpus };
 	ok(!grep({ !$kept{ $_->{input} } } @{ $buggy->bugs }), 'action: every bug input is kept');
 };
