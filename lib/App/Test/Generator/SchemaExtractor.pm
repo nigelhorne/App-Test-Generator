@@ -980,7 +980,8 @@ C<new> was called with no arguments.  Give it an C<input_file>.
 
 =item C<App::Test::Generator::SchemaExtractor: input_file required>
 
-Arguments were given, but C<input_file> was not one of them.
+Arguments were given, but C<input_file> was not one of them, or was
+C<undef>.
 
 =item C<< App::Test::Generator::SchemaExtractor: Input file 'FILE' does not exist >>
 
@@ -1035,7 +1036,7 @@ sub new {
 	# Handle hash or hashref arguments
 	my $params = Params::Get::get_params('input_file', @_) || {};
 
-	croak(__PACKAGE__, ': input_file required') unless exists $params->{input_file};
+	croak(__PACKAGE__, ': input_file required') unless defined $params->{input_file};
 
 	my $self = {
 		input_file => $params->{input_file},
@@ -13191,9 +13192,9 @@ sub _validate_strictness_level {
 	return 0 unless defined $val;
 
 	# Numeric
-	return 0 if $val =~ /^(0|off|none)$/i;
-	return 1 if $val =~ /^(1|warn|warning)$/i;
-	return 2 if $val =~ /^(2|fatal|die|error)$/i;
+	return 0 if $val =~ /\A(0|off|none)\z/i;
+	return 1 if $val =~ /\A(1|warn|warning)\z/i;
+	return 2 if $val =~ /\A(2|fatal|die|error)\z/i;
 
 	croak("Invalid value for --strict-pod: '$val' (use off|warn|fatal)");
 }
