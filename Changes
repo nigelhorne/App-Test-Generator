@@ -297,6 +297,12 @@ Revision history for App-Test-Generator
 	- The test suite passes under the Test Dashboard's LCSAJ pass and the
 	  test-generator-mutate baseline (with LCSAJ_TARGETS set).  While it
 	  failed there the baseline stopped, and no mutants were tested
+	- generate-test-dashboard finds duplicate code again: Code::CutNPaste took
+	  longer than the step's five-minute limit on large modules, so the
+	  dashboard said "install Code::CutNPaste to enable".  The search is now
+	  done by an index of each file (seconds), a duplicate block is marked
+	  over its whole length rather than its first ten lines, and a block
+	  that starts a sub is placed at the sub, not at its first call
 
 	[Documentation]
 	- CoverageGuidedFuzzer's state diagram: load_corpus of a file with no
