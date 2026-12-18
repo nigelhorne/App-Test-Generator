@@ -1926,7 +1926,7 @@ subtest 'Full disk: every writer reports ENOSPC from a real full device' => sub 
 	# Strategy: where the writer builds its own file name, a symlink to
 	# /dev/full is planted at that name.
 	SKIP: {
-		skip 'needs a writable /dev/full and symlinks', 8
+		skip 'needs a writable /dev/full and symlinks', 9
 			unless -c '/dev/full' && -w _ && eval { symlink('', ''); 1 } && $^O ne 'MSWin32';
 
 		my $full = '/dev/full';
@@ -1941,11 +1941,12 @@ subtest 'Full disk: every writer reports ENOSPC from a real full device' => sub 
 		is(scalar @{ $fuzzer->corpus }, $before, 'save_corpus: the corpus in memory is untouched');
 
 		my $schema = _ec_spew(File::Spec->catfile($dir, 'greet.yml'), $GREET_YAML);
-		my ($stdout) = capture {
+		my ($stdout, $stderr) = capture {
 			throws_ok { App::Test::Generator->generate($schema, $full) } qr/^Cannot write \Q$full\E: $enospc/,
 				'generate: "Cannot write FILE: REASON" (the :encoding layer used to hide it)';
 		};
 		unlike($stdout, qr/Generated/, 'generate: no "Generated" line after a failed write');
+		unlike($stderr, qr/unable to close filehandle/, 'generate: a failed print closes its file (no destructor warning)');
 
 		my ($root, $lib, $pm) = _ec_project();
 		my $out = File::Spec->catdir($dir, 'lcsaj');

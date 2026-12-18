@@ -2,8 +2,16 @@ Revision history for App-Test-Generator
 
 0.55
 	[Bug fixes]
+	- CoverageGuidedFuzzer::save_corpus no longer loses the old corpus when
+	  a write fails part-way (a full disk, a file-size limit): it keeps the
+	  old bytes while it holds the lock and writes them back before it
+	  croaks.  Before, a truncated, unreadable file was left
+	- save_corpus and generate() close their file before croaking on a
+	  failed write, so Perl no longer also warns "unable to close
+	  filehandle"
 	- SchemaExtractor treats sysopen with O_RDONLY or O_RDWR as reading
 	  the file, so a routine that parses its input that way gets "skip:"
+	  (not with O_CREAT, which needs no existing file)
 	- t/all-fuzz.t runs this distribution's own extract-schemas and
 	  fuzz-harness-generator with $^X when bin/ has them, instead of
 	  whatever copies are first on PATH

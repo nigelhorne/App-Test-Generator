@@ -2652,7 +2652,13 @@ sub generate
 		open my $fh, '>:raw', $test_file or croak "Cannot open $test_file: $!";
 		# Encoded here: an :encoding layer hides a failed write (a full
 		# disk) from both print and close
-		print {$fh} Encode::encode('UTF-8', "$test\n") or croak "Cannot write $test_file: $!";
+		# A failed print is closed here: left to the destructor, the close
+		# would fail again and warn "unable to close filehandle"
+		if(!print {$fh} Encode::encode('UTF-8', "$test\n")) {
+			my $err = $!;
+			close $fh;
+			croak "Cannot write $test_file: $err";
+		}
 		close $fh or croak "Cannot write $test_file: $!";
 		if($module) {
 			print "Generated $test_file for $module\::$function with fuzzing + corpus support\n";

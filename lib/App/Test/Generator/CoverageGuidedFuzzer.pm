@@ -3,7 +3,7 @@ package App::Test::Generator::CoverageGuidedFuzzer;
 use strict;
 use warnings;
 use Carp    qw(croak);
-use Fcntl   qw(:flock O_CREAT O_RDONLY O_WRONLY S_ISREG);
+use Fcntl   qw(:flock O_CREAT O_RDONLY O_RDWR O_WRONLY S_ISREG);
 use feature 'state';
 use Readonly;
 
@@ -11,6 +11,7 @@ use Readonly;
 # Fuzzing loop parameters
 # --------------------------------------------------
 Readonly my $DEFAULT_ITERATIONS   => 100;
+Readonly my $READ_CHUNK           => 65_536;
 Readonly my $DEFAULT_TIMEOUT_SECS => 5;     # per-call alarm() timeout; 0 disables
 Readonly my $CORPUS_MUTATE_RATIO  => 0.70;  # 70% mutate, 30% explore
 Readonly my $RANDOM_KEEP_RATIO    => 0.20;  # keep 20% random when no coverage
@@ -633,21 +634,81 @@ sub save_corpus {
 	});
 
 	# Opened without truncating, so another process's lock is seen
-	# before the file is emptied
-	sysopen(my $fh, $path, O_WRONLY | O_CREAT)
+	# before the file is emptied.  Read-write, to keep the old bytes for
+	# a rollback; a file that is write-only to us is saved without one
+	my $fh;
+	sysopen($fh, $path, O_RDWR | O_CREAT)
+		or sysopen($fh, $path, O_WRONLY | O_CREAT)
 		or croak "Cannot write corpus to $path: $!";
 	binmode($fh, ':raw');
 	_lock($fh, LOCK_EX) or croak "Cannot write corpus to $path: $!";
 
-	# A device such as /dev/full cannot be truncated
+	# A device such as /dev/full cannot be truncated, and has nothing to
+	# roll back to
+	my $old;
 	if(-f $fh) {
+		$old = _read_all($fh);
 		truncate($fh, 0) or croak "Cannot write corpus to $path: $!";
 	}
 
-	# A full disk often shows only when the buffer is flushed at close
-	print {$fh} $text or croak "Cannot write corpus to $path: $!";
+	# Unbuffered, so a failed write leaves nothing for close to flush
+	if(!_write_all($fh, $text)) {
+		my $err = $!;
+		_write_all($fh, $old) if defined($old) && truncate($fh, 0);
+		close $fh;
+		croak "Cannot write corpus to $path: $err";
+	}
 
-	close $fh or croak "Cannot write corpus to $path: $!";
+	if(!close $fh) {
+		my $err = $!;
+		_restore_corpus($path, $old) if defined($old);
+		croak "Cannot write corpus to $path: $err";
+	}
+}
+
+# The whole of a regular file opened for reading, or undef when it cannot
+# be read (a write-only handle)
+sub _read_all {
+	my ($fh) = @_;
+
+	sysseek($fh, 0, 0) or return;
+	my $bytes = '';
+	while(1) {
+		my $got = sysread($fh, $bytes, $READ_CHUNK, length($bytes));
+		return unless defined($got);
+		last unless $got;
+	}
+	return $bytes;
+}
+
+# Writes all of $bytes from the start of the file; false with $! set if
+# any write fails
+sub _write_all {
+	my ($fh, $bytes) = @_;
+
+	sysseek($fh, 0, 0) or return 0;
+	my $done = 0;
+	while($done < length($bytes)) {
+		my $wrote = syswrite($fh, $bytes, length($bytes) - $done, $done);
+		return 0 unless defined($wrote);
+		$done += $wrote;
+	}
+	return 1;
+}
+
+# A close that fails has given up the handle and its lock: put the old
+# bytes back only if the lock can be taken again at once, since anyone
+# who got in first wrote a whole file of their own
+sub _restore_corpus {
+	my ($path, $old) = @_;
+
+	local $!;
+	sysopen(my $fh, $path, O_WRONLY) or return;
+	if(_lock($fh, LOCK_EX) && truncate($fh, 0)) {
+		_write_all($fh, $old);
+	}
+	close $fh;
+	return;
 }
 
 =head2 load_corpus
