@@ -75,11 +75,14 @@ That argument was C<undef>.
 
 =item C<Cannot read FILE: REASON>
 
-C<$lcsaj_file> or C<$hits_file> could not be opened.
+C<$lcsaj_file> or C<$hits_file> could not be opened.  C<REASON> is
+C<not a plain file> for a directory, or a device such as F</dev/urandom>,
+which is refused without being read.
 
 =item C<Cannot write coverage output to FILE: REASON>
 
-C<$out_file> could not be opened for writing.
+C<$out_file> could not be opened for writing, or could not be written in
+full (for example a full disk).
 
 =item C<malformed JSON string ...> and similar
 
@@ -145,10 +148,10 @@ sub merge {
 	# reachable -- under "use autodie qw(:all)" open() never returns
 	# false on failure, it throws its own exception instead, which
 	# would silently make the "or croak" dead code.
-	no autodie qw(open);
+	no autodie qw(open close);
 	open my $fh, '>', $out_file or croak "Cannot write coverage output to $out_file: $!";
-	print $fh encode_json($paths);
-	close $fh;
+	print {$fh} encode_json($paths) or croak "Cannot write coverage output to $out_file: $!";
+	close $fh or croak "Cannot write coverage output to $out_file: $!";
 
 	return;
 }
@@ -181,6 +184,9 @@ sub _slurp {
 	# merge() above -- it would otherwise make the custom "Cannot
 	# read" message unreachable dead code.
 	no autodie qw(open);
+
+	# A device or FIFO would block or never reach end of file
+	croak "Cannot read $file: not a plain file" if -e $file && !-f _;
 	open my $fh, '<', $file or croak "Cannot read $file: $!";
 
 	# Localise $/ to undef to slurp entire file in one read

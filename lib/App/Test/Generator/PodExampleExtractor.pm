@@ -229,7 +229,7 @@ The mathematical description is in L</FORMAL SPECIFICATION>.
 sub extract {
 	my $self = $_[0];
 
-	my $text = read_file($self->{file}, err_mode => 'croak');
+	my $text = read_file($self->{file}, err_mode => 'croak') // '';
 
 	my @raw;
 	push @raw, _extract_synopsis_blocks($text);

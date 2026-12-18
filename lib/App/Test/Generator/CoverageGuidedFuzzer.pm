@@ -3,6 +3,7 @@ package App::Test::Generator::CoverageGuidedFuzzer;
 use strict;
 use warnings;
 use Carp    qw(croak);
+use Fcntl   qw(S_ISREG);
 use feature 'state';
 use Readonly;
 
@@ -568,7 +569,8 @@ No path argument was supplied.
 
 =item C<Cannot write corpus to $path: $!>
 
-The file could not be opened for writing (permissions, missing directory, etc.).
+The file could not be opened for writing (permissions, missing directory,
+etc.), or could not be written in full (for example a full disk).
 
 =item C<No JSON module available; install JSON or JSON::MaybeXS>
 
@@ -577,8 +579,13 @@ Neither C<JSON::MaybeXS> nor C<JSON> is installed.
 =item C<encountered object ...> or C<encountered CODE ...>
 
 Raised by the JSON module.  A corpus input or bug input holds an object
-or a code reference, which JSON cannot store.  This check happens after
-the file has been opened, so the file is left empty.
+or a code reference, which JSON cannot store.  This check happens before
+the file is opened, so an existing file is left as it was.
+
+=item C<json text or perl structure exceeds maximum nesting level ...>
+
+Raised by the JSON module: an input is nested more than 512 levels deep.
+As above, an existing file is left as it was.
 
 =back
 
@@ -593,16 +600,21 @@ sub save_corpus {
 
 	my $json = _load_json_module();
 
-	open my $fh, '>:raw', $path
-		or croak "Cannot write corpus to $path: $!";
-
-	print $fh $json->new->utf8->pretty->encode({
+	# Encoded before the file is opened, so a value JSON refuses leaves
+	# the old file as it was
+	my $text = $json->new->utf8->pretty->encode({
 		seed   => $self->{seed},
 		corpus => [ map { { input => $_->{input} } } @{ $self->{corpus} } ],
 		bugs   => $self->{bugs},
 	});
 
-	close $fh;
+	open my $fh, '>:raw', $path
+		or croak "Cannot write corpus to $path: $!";
+
+	# A full disk often shows only when the buffer is flushed at close
+	print {$fh} $text or croak "Cannot write corpus to $path: $!";
+
+	close $fh or croak "Cannot write corpus to $path: $!";
 }
 
 =head2 load_corpus
@@ -667,6 +679,12 @@ No path argument was supplied.
 
 The file could not be opened for reading (missing file, permissions, etc.).
 
+=item C<Cannot read corpus from $path: not a plain file>
+
+C<$path> is a directory, a device such as F</dev/urandom>, a FIFO or a
+socket.  It is refused without being opened, since reading it could block
+or never end.
+
 =item C<malformed JSON string ...> and similar
 
 Raised by the JSON module.  The file is not valid JSON.
@@ -699,6 +717,11 @@ sub load_corpus {
 	croak 'path required' unless defined $path;
 
 	my $json = _load_json_module();
+
+	# A device or FIFO would block or never reach end of file
+	my $mode = (stat $path)[2];
+	croak "Cannot read corpus from $path: not a plain file"
+		if defined($mode) && !S_ISREG($mode);
 
 	open my $fh, '<:raw', $path
 		or croak "Cannot read corpus from $path: $!";
@@ -2137,6 +2160,8 @@ C<#> is the number of items in a list or set.
 
     path? = undef             ⇒ croak 'path required'
     path? cannot be written   ⇒ croak 'Cannot write corpus to ...'
+    path? cannot hold content′(path?) in full
+                              ⇒ croak 'Cannot write corpus to ...'
 
 =head2 load_corpus
 
@@ -2154,6 +2179,8 @@ C<#> is the number of items in a list or set.
 
     path? = undef          ⇒ croak 'path required'
     path? cannot be read   ⇒ croak 'Cannot read corpus from ...'
+    path? exists ∧ path? is not a plain file
+                           ⇒ croak 'Cannot read corpus from ...: not a plain file'
     path? is JSON but not [ corpus ↦ seq OBJECT ]
                            ⇒ croak 'Corpus file ... is not a fuzzing corpus'
 

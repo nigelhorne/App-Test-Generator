@@ -35,6 +35,7 @@ use Carp qw(carp croak confess);
 use Config::Abstraction 0.36;
 use Data::Dumper;
 use Data::Section::Simple;
+use Encode ();
 use File::Basename qw(basename);
 use File::Spec;
 use Module::Load::Conditional qw(check_install can_load);
@@ -1889,6 +1890,18 @@ C<generate> was called with no arguments, or with an undefined schema file.
 
 The schema file does not exist or cannot be read.
 
+=item C<Schema FILE contains a circular reference>, C<Schema contains a circular reference>
+
+The schema file (through a YAML alias such as C<&a> ... C<*a>), or the
+C<schema> hashref, holds a hash or list inside itself.  The test that would
+be written for it could not be compiled.  A value shared by two keys is
+accepted.
+
+=item C<Schema FILE is not valid UTF-8>
+
+The schema file is YAML that holds bytes which are not UTF-8 (for example a
+file saved as Latin-1).  Save it as UTF-8.
+
 =item C<Failed to load schema from FILE>
 
 The schema file could not be parsed into a hash.  An empty file, one that
@@ -1927,6 +1940,11 @@ Perl name.  The same message names C<module> and the other keys.
 =item C<Cannot open FILE: REASON>
 
 The output file could not be created.
+
+=item C<Cannot write FILE: REASON>
+
+The output file was opened but the test could not be written to it in
+full (for example a full disk).  Nothing is printed to C<STDOUT>.
 
 =back
 
@@ -1970,6 +1988,7 @@ sub generate
 			$schema_file = $params->{'input_file'};
 		} elsif($params->{'schema'}) {
 			$schema = $params->{'schema'};
+			_assert_acyclic($schema, 'Schema');
 		} else {
 			croak(__PACKAGE__, ': Usage: generate(input_file|schema [, output_file]');
 		}
@@ -2629,10 +2648,12 @@ sub generate
 		# autodie is disabled for this open -- under "use autodie qw(:all)"
 		# open() never returns false on failure, it throws its own exception
 		# instead, which would silently make the "or croak" dead code.
-		no autodie qw(open);
-		open my $fh, '>:encoding(UTF-8)', $test_file or croak "Cannot open $test_file: $!";
-		print $fh "$test\n";
-		close $fh;
+		no autodie qw(open close);
+		open my $fh, '>:raw', $test_file or croak "Cannot open $test_file: $!";
+		# Encoded here: an :encoding layer hides a failed write (a full
+		# disk) from both print and close
+		print {$fh} Encode::encode('UTF-8', "$test\n") or croak "Cannot write $test_file: $!";
+		close $fh or croak "Cannot write $test_file: $!";
 		if($module) {
 			print "Generated $test_file for $module\::$function with fuzzing + corpus support\n";
 		} else {
@@ -2737,6 +2758,20 @@ sub _load_schema {
 	# to load it — gives a clearer error than Config::Abstraction would
 	croak(__PACKAGE__, ": _load_schema($schema_file): $!") unless -r $schema_file;
 
+	# Config::Abstraction never returns from a YAML alias that refers to
+	# itself, so look for one first.  A file that is not YAML is left to
+	# Config::Abstraction.
+	if(-f $schema_file) {
+		my $raw = eval { YAML::XS::LoadFile($schema_file) };
+		if(ref($raw)) {
+			_assert_acyclic($raw, "Schema $schema_file");
+		} elsif($@ =~ /invalid (?:leading|trailing) UTF-8 octet/) {
+			# Config::Abstraction would read it line by line instead,
+			# and report a missing or malformed section
+			croak "Schema $schema_file is not valid UTF-8";
+		}
+	}
+
 	# Load configuration via Config::Abstraction which supports
 	# YAML, JSON, and other formats without executing arbitrary code.
 	# no_fixate prevents automatic type coercion that could alter values
@@ -2763,6 +2798,40 @@ sub _load_schema {
 	}
 
 	croak "Failed to load schema from $schema_file";
+}
+
+# --------------------------------------------------
+# _assert_acyclic
+#
+# Purpose:    Refuse a schema that contains itself.
+#
+# Entry:      $data - the schema, or any part of it.
+#             $what - how to name it in the message.
+#
+# Exit:       Returns nothing.  Croaks "$what contains
+#             a circular reference" when a hash or
+#             array holds one of its own containers.
+#
+# Notes:      A structure shared by two keys is not a
+#             cycle and is accepted: only the
+#             containers on the current path count.
+# --------------------------------------------------
+sub _assert_acyclic {
+	my ($data, $what, $on_path) = @_;
+
+	no warnings 'recursion';
+
+	$on_path //= {};
+	my $type = ref($data);
+	return unless $type eq 'HASH' || $type eq 'ARRAY';
+
+	my $addr = Scalar::Util::refaddr($data);
+	croak "$what contains a circular reference" if $on_path->{$addr};
+
+	local $on_path->{$addr} = 1;
+	_assert_acyclic($_, $what, $on_path) for $type eq 'HASH' ? values %{$data} : @{$data};
+
+	return;
 }
 
 # --------------------------------------------------
@@ -3541,6 +3610,8 @@ The mathematical description is in L</FORMAL SPECIFICATION>.
 # _constraint_source is such a map: constraint name => provenance.
 sub _render_nested_hash {
 	my ($href) = @_;
+
+	no warnings 'recursion';
 
 	my @pairs;
 	foreach my $key (sort keys %{$href}) {
@@ -5622,7 +5693,12 @@ no state schema.  C<quote(v)> stands for the result of C<perl_quote(v)>.
     └───────────────────────────────────────────────────
 
     no arguments                     ⇒ croak 'Usage: generate(...)'
-    output_file? cannot be written   ⇒ croak 'Cannot open ...'
+    the schema contains itself       ⇒ croak '... contains a circular reference'
+    schema_file? is YAML but not UTF-8
+                                     ⇒ croak 'Schema ... is not valid UTF-8'
+    output_file? cannot be created   ⇒ croak 'Cannot open ...'
+    output_file? cannot be written in full
+                                     ⇒ croak 'Cannot write ...'
 
 =head2 render_fallback
 

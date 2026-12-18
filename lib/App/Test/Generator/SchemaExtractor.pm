@@ -1125,6 +1125,11 @@ No schema is written.
 A schema file could not be written in C<output_dir> (from L<autodie>).  The
 schemas written before it are kept.
 
+=item C<< Can't write 'FILE': 'REASON' >>
+
+A schema file was opened but could not be written in full (for example a
+full disk).  The schemas written before it are kept.
+
 =item C<< [POD STRICT] POD/Code disagreement in method 'NAME': ... >>
 
 The POD and the code do not agree.  It is a warning or an error, depending on
@@ -1176,7 +1181,7 @@ sub extract_all {
 	$self->_log('Strict POD mode: ' . (qw(off warn fatal))[$self->{strict_pod}]);
 
 	# $! is not meaningful here — PPI does not set errno on failure
-	my $document = PPI::Document->new($self->{input_file})
+	my $document = _ppi_document($self->{input_file})
 		or croak "Failed to parse $self->{input_file}";
 
 	# Store document for later use
@@ -10820,9 +10825,12 @@ sub _write_schema {
 	}
 
 	open my $fh, '>', $filename;
-	print $fh YAML::XS::Dump($output);
-	print $fh $self->_generate_schema_comments($schema, $method_name);
-	close $fh;
+	{
+		no autodie qw(close);
+		print {$fh} YAML::XS::Dump($output), $self->_generate_schema_comments($schema, $method_name)
+			or croak "Can't write '$filename': '$!'";
+		close $fh or croak "Can't write '$filename': '$!'";
+	}
 
 	my $rel_info = $schema->{relationships} ?
 		' [' . scalar(@{$schema->{relationships}}) . ' relationships]' : '';
@@ -11276,7 +11284,7 @@ sub _requires_input_file
 		}
 		my $file = '(?:' . join('|', @files) . ')';
 		return 'needs an existing input file whose contents it parses'
-			if($body =~ /\b(?:PPI::Document->new|_load_schema|_slurp|_read_file|read_file|slurp_file|LoadFile)\s*\(\s*\$$file\b/
+			if($body =~ /\b(?:PPI::Document->new|_ppi_document|_load_schema|_slurp|_read_file|read_file|slurp_file|LoadFile)\s*\(\s*\$$file\b/
 			   || $body =~ /\bopen\b\s*\(?[^;]*['"]<[^;]*\$$v\b/);
 
 		my $tests_existence = ($body =~ /-[ef]\s+\$args\{\s*['"]?$p['"]?\s*\}/)
@@ -13687,5 +13695,32 @@ If you use it,
 please let me know.
 
 =cut
+
+# --------------------------------------------------
+# _ppi_document
+#
+# Purpose:    Parse a Perl file with PPI.
+#
+# Entry:      $path - the file to parse.
+#
+# Exit:       Returns a PPI::Document, or undef when
+#             the file cannot be read or parsed.
+#
+# Notes:      PPI takes a file name that contains a
+#             newline for source code and croaks, so
+#             the file is read here and passed by
+#             reference.
+# --------------------------------------------------
+sub _ppi_document {
+	my ($path) = @_;
+
+	no autodie qw(open close);
+	open(my $fh, '<:raw', $path) or return;
+	my $source = do { local $/; <$fh> };
+	close($fh);
+
+	return unless defined $source;
+	return PPI::Document->new(\$source, filename => $path);
+}
 
 1;

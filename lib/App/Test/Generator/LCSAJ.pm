@@ -96,11 +96,14 @@ returned list.
 
 =item C<Cannot parse FILE>
 
-L<PPI> could not read C<$file>, usually because it does not exist.
+C<$file> is undefined (C<FILE> is then C<undef>), does not exist, is not a
+plain file (a directory, or a device such as F</dev/urandom>, which is not
+read), or L<PPI> could not read it.
 
 =item C<Cannot write LCSAJ output to PATH: REASON>
 
-The JSON file could not be opened for writing.  A directory that cannot
+The JSON file could not be opened for writing, or could not be written in
+full (for example a full disk).  A directory that cannot
 be created gives L<File::Path>'s own C<mkdir> message instead.
 
 =back
@@ -145,7 +148,7 @@ sub generate {
 	$out_dir //= $DEFAULT_OUT_DIR;
 
 	# Parse the source file — croak early with a clear message
-	my $doc = PPI::Document->new($file) or croak "Cannot parse $file";
+	my $doc = _ppi_document($file) or croak 'Cannot parse ', $file // 'undef';
 
 	# Find all named subroutines in the document
 	my $subs = $doc->find('PPI::Statement::Sub') || [];
@@ -401,8 +404,38 @@ sub _save_lcsaj {
 	} @{$paths};
 
 	open my $fh, '>', $out or croak "Cannot write LCSAJ output to $out: $!";
-	print $fh encode_json(\@clean);
-	close $fh;
+	print {$fh} encode_json(\@clean) or croak "Cannot write LCSAJ output to $out: $!";
+	close $fh or croak "Cannot write LCSAJ output to $out: $!";
+}
+
+# --------------------------------------------------
+# _ppi_document
+#
+# Purpose:    Parse a Perl file with PPI.
+#
+# Entry:      $path - the file to parse.
+#
+# Exit:       Returns a PPI::Document, or undef when
+#             the file is not a plain file or cannot
+#             be read or parsed.
+#
+# Notes:      PPI takes a file name that contains a
+#             newline for source code and croaks, so
+#             the file is read here and passed by
+#             reference.  A device or FIFO is not
+#             opened: reading it could block or never
+#             end.
+# --------------------------------------------------
+sub _ppi_document {
+	my ($path) = @_;
+
+	return unless defined($path) && -f $path;
+	open(my $fh, '<:raw', $path) or return;
+	my $source = do { local $/; <$fh> };
+	close($fh);
+
+	return unless defined $source;
+	return PPI::Document->new(\$source, filename => $path);
 }
 
 1;

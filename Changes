@@ -119,6 +119,32 @@ Revision history for App-Test-Generator
 	  whose top level is a list or a single value, as documented, instead
 	  of "At least one of function and module must be defined"
 	- Test::Permissions is a test requirement
+	- t/edge_cases.t tests full disks, devices, FIFOs, hostile file names,
+	  failing upstream modules, simulated time, file-descriptor limits and
+	  huge inputs.  This found the bugs below
+	- A full disk is reported instead of ignored.
+	  CoverageGuidedFuzzer->save_corpus, LCSAJ->generate,
+	  LCSAJ::Coverage::merge, App::Test::Generator->generate and
+	  Exporter::YAML->export used to return success with a truncated file,
+	  and generate() printed "Generated FILE".  SchemaExtractor names the
+	  schema file in its message
+	- save_corpus no longer empties an existing corpus file when the corpus
+	  holds a value JSON cannot store
+	- load_corpus, LCSAJ->generate and LCSAJ::Coverage::merge refuse a
+	  directory, device or FIFO ("not a plain file").  They used to read
+	  /dev/urandom until memory ran out, or wait forever on a FIFO
+	- SchemaExtractor, Mutator and LCSAJ read a file whose name contains a
+	  newline; PPI took such a name for source code and croaked
+	- Exporter::YAML->export writes a file whose name starts with spaces or
+	  `>>` under that name; YAML::XS read them as an output mode
+	- App::Test::Generator->generate refuses a schema that contains itself
+	  ("... contains a circular reference").  A YAML alias to itself made it
+	  hang, and a circular schema hashref gave a test that did not compile.
+	  A YAML schema that is not UTF-8 gives "Schema FILE is not valid
+	  UTF-8" instead of "input should be a hash", and a very deep schema no
+	  longer warns about deep recursion
+	- PodExampleExtractor->extract no longer warns when the file reads as
+	  nothing
 	- File-handle detection ignores string literals, so prose such as
 	  `croak "cannot read $file"` is not taken as a filehandle use.
 	  `File::Spec->catdir` and `make_path` make a parameter a directory.

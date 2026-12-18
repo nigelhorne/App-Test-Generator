@@ -318,7 +318,7 @@ sub generate_mutants {
 	my $self = $_[0];
 
 	# Parse the target file into a PPI document
-	my $doc = PPI::Document->new($self->{file}) or croak "Unable to parse $self->{file}";
+	my $doc = _ppi_document($self->{file}) or croak "Unable to parse $self->{file}";
 
 	# Build set of lines excluded by ## MUTANT_SKIP_BEGIN / ## MUTANT_SKIP_END
 	my %skip_lines;
@@ -568,7 +568,7 @@ sub apply_mutant {
 	);
 
 	# Parse the workspace copy and apply the mutation transform
-	my $doc = PPI::Document->new($target) or croak "Failed to parse $target";
+	my $doc = _ppi_document($target) or croak "Failed to parse $target";
 
 	$mutant->transform->($doc);
 
@@ -1104,5 +1104,32 @@ If you use it,
 please let me know.
 
 =cut
+
+# --------------------------------------------------
+# _ppi_document
+#
+# Purpose:    Parse a Perl file with PPI.
+#
+# Entry:      $path - the file to parse.
+#
+# Exit:       Returns a PPI::Document, or undef when
+#             the file cannot be read or parsed.
+#
+# Notes:      PPI takes a file name that contains a
+#             newline for source code and croaks, so
+#             the file is read here and passed by
+#             reference.
+# --------------------------------------------------
+sub _ppi_document {
+	my ($path) = @_;
+
+	no autodie qw(open close);
+	open(my $fh, '<:raw', $path) or return;
+	my $source = do { local $/; <$fh> };
+	close($fh);
+
+	return unless defined $source;
+	return PPI::Document->new(\$source, filename => $path);
+}
 
 1;
