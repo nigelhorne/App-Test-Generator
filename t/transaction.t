@@ -36,6 +36,15 @@ Readonly my $BUG_SUB => sub {
 	return $n;
 };
 
+Readonly my $ODD_BUG_SUB => sub {
+	my ($n) = @_;
+	die "bug: odd $n" if defined $n && $n =~ /^-?\d+$/ && $n % 2;
+	return $n;
+};
+
+# One integer argument: $INT_SCHEMA's named map is fuzzed as a single string
+Readonly my $ONE_INT_SCHEMA => { input => { type => 'integer', min => -50, max => 50 } };
+
 Readonly my $FUZZER_ITERS   => 20;
 Readonly my $FUZZER_SEED    => 99;
 Readonly my $SKIP_BEGIN_TAG => '## MUTANT_SKIP_BEGIN';
@@ -86,28 +95,41 @@ subtest 'T1a: run() populates corpus from empty state' => sub {
 	diag("corpus after run: $report->{corpus_size}") if $ENV{TEST_VERBOSE};
 };
 
-subtest 'T1b: minimize_corpus() reduces or preserves corpus, returns stats' => sub {
-	# Strategy: use a safe (never-dies) target so no bug entries inflate the
-	# post-minimize count.  Both paths through minimize must return the
-	# required keys and after <= before.
-	my $safe_f = App::Test::Generator::CoverageGuidedFuzzer->new(
-		schema     => $INT_SCHEMA,
-		target_sub => sub { 1 },	# never dies — no bug entries
-		iterations => $FUZZER_ITERS,
-		seed       => $FUZZER_SEED,
-	);
-	$safe_f->run();
+subtest 'T1b: minimize_corpus() returns stats, and grows only by bug inputs missing from the corpus' => sub {
+	# Strategy: minimize keeps a subset of the corpus plus every bug input,
+	# even one the corpus does not hold (the Z spec promises no
+	# after <= before).  So after <= before + the bug inputs missing from
+	# the corpus, which is after <= before when the target never dies.
+	my $fp = \&App::Test::Generator::CoverageGuidedFuzzer::_fingerprint;
+	for my $case ([ 'a target that never dies', $INT_SCHEMA, sub { 1 } ], [ 'a target that dies on odd numbers', $ONE_INT_SCHEMA, $ODD_BUG_SUB ]) {
+		my ($label, $schema, $target) = @{$case};
+		my $f = App::Test::Generator::CoverageGuidedFuzzer->new(
+			schema     => $schema,
+			target_sub => $target,
+			iterations => $FUZZER_ITERS,
+			seed       => $FUZZER_SEED,
+		);
+		$f->run();
 
-	my $before = scalar @{ $safe_f->corpus() };
-	my $stats  = $safe_f->minimize_corpus();
+		my $before = scalar @{ $f->corpus() };
+		my %in_corpus = map { ($fp->($_->{input}) => 1) } @{ $f->corpus() };
+		my $missing = grep { !$in_corpus{ $fp->($_->{input}) } } @{ $f->bugs() };
+		my $stats = $f->minimize_corpus();
 
-	ok(defined $stats->{before},   'stats has before');
-	ok(defined $stats->{after},    'stats has after');
-	ok(defined $stats->{branches}, 'stats has branches');
-	is($stats->{before}, $before, 'stats.before equals pre-minimize corpus size');
-	cmp_ok($stats->{after}, '<=', $stats->{before}, 'after <= before');
+		ok(defined $stats->{before},   "$label: stats has before");
+		ok(defined $stats->{after},    "$label: stats has after");
+		ok(defined $stats->{branches}, "$label: stats has branches");
+		is($stats->{before}, $before, "$label: stats.before equals pre-minimize corpus size");
+		is($stats->{after}, scalar @{ $f->corpus() }, "$label: stats.after equals post-minimize corpus size");
+		cmp_ok($stats->{after}, '<=', $stats->{before} + $missing, "$label: after <= before + bug inputs missing from the corpus ($missing)");
+		if(@{ $f->bugs() }) {
+			ok($missing > 0, "$label: some bug inputs were missing from the corpus, so the bound was tested");
+		} else {
+			cmp_ok($stats->{after}, '<=', $stats->{before}, "$label: with no bugs, after <= before");
+		}
 
-	diag("minimize: $stats->{before} -> $stats->{after} ($stats->{branches} branches)") if $ENV{TEST_VERBOSE};
+		diag("$label: minimize $stats->{before} -> $stats->{after} ($stats->{branches} branches, $missing missing bug inputs)") if $ENV{TEST_VERBOSE};
+	}
 };
 
 subtest 'T1c: save_corpus() + load_corpus() round-trips all inputs' => sub {
