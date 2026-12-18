@@ -51,6 +51,8 @@ A boolean.
 
 sub applies_to {
 	my ($self, $doc) = @_;
+	# PPI's find and the eval around each mutant clear $@
+	local $@;
 	my $compounds = $doc->find('PPI::Statement::Compound') || [];
 	for my $stmt (@{$compounds}) {
 		my $first = $stmt->schild(0);
@@ -145,6 +147,8 @@ and carries on without it.
 
 sub mutate {
 	my ($self, $doc) = @_;
+	# PPI's find and the eval around each mutant clear $@
+	local $@;
 
 	# Find all compound statements in the document
 	my $compounds = $doc->find('PPI::Statement::Compound') || [];

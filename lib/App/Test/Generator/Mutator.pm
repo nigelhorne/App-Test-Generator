@@ -4,6 +4,7 @@ use 5.036;
 use autodie qw(:io);    # covers open/close/read/write; excludes system (which legitimately fails)
 use Carp qw(croak);
 use Config;
+use Fcntl qw(S_IWUSR);
 use File::Copy::Recursive qw(dircopy);
 use File::Spec;
 use File::Temp qw(tempdir);
@@ -317,6 +318,9 @@ The mathematical description is in L</FORMAL SPECIFICATION>.
 sub generate_mutants {
 	my $self = $_[0];
 
+	# PPI's parse and find, and the mutation strategies, clear $@
+	local $@;
+
 	# Parse the target file into a PPI document
 	my $doc = _ppi_document($self->{file}) or croak "Unable to parse $self->{file}";
 
@@ -540,6 +544,13 @@ Internal: the relative-path field was not set by C<prepare_workspace>.
 
 PPI could not parse the workspace copy of the target file.
 
+=item C<< Cannot write TARGET: REASON >>
+
+The mutated workspace copy could not be saved (a full disk, or a
+workspace directory that was changed after C<prepare_workspace>).  A
+read-only source file is not a cause: its workspace copy is made
+writable first.
+
 =item C<Can't call method "transform" on an undefined value>
 
 A Perl error, not a message from this module. C<$mutant> was C<undef>.
@@ -552,6 +563,9 @@ The mathematical description is in L</FORMAL SPECIFICATION>.
 
 sub apply_mutant {
 	my ($self, $mutant) = @_;
+
+	# PPI's parse and find, and the mutation strategies, clear $@
+	local $@;
 
 	# Workspace must be prepared before applying any mutant
 	my $workspace = $self->{_workspace}
@@ -572,8 +586,16 @@ sub apply_mutant {
 
 	$mutant->transform->($doc);
 
-	# TODO: Data Flow Anomaly - the result of save is discarded: a read-only workspace copy stays unmutated and no error is raised (t/data-flow.t DF64)
-	$doc->save($target);
+	# dircopy keeps the mode, so a read-only source gives a read-only
+	# copy.  Only the copy is made writable; the save is still checked.
+	{
+		no autodie qw(chmod);
+		my $mode = (stat $target)[2];
+		chmod(($mode & oct('7777')) | S_IWUSR, $target) if defined($mode) && !($mode & S_IWUSR);
+	}
+	$doc->save($target) or croak "Cannot write $target: $!";
+
+	return;
 }
 
 =head2 run_tests
@@ -1007,6 +1029,7 @@ E<0x039E> means "this call does not change the object".
     workspace = undef  ⇒ croak 'Workspace not prepared -- ...'
     relative is false  ⇒ croak 'Relative path not set -- ...'
     target not parsed  ⇒ croak 'Failed to parse ' ⁀ target
+    target not saved   ⇒ croak 'Cannot write ' ⁀ target ⁀ ': ' ⁀ errno
 
 =head2 run_tests
 
@@ -1130,7 +1153,8 @@ sub _ppi_document {
 	close($fh);
 
 	return unless defined $source;
-	# TODO: Data Flow Anomaly - PPI::Document->new clears $@ and $@ is not localised here, so every caller that parses clears its caller's $@ (t/data-flow.t DF74)
+	# PPI::Document->new clears $@
+	local $@;
 	return PPI::Document->new(\$source, filename => $path);
 }
 

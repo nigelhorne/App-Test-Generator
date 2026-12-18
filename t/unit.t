@@ -113,6 +113,7 @@ use Scalar::Util qw(blessed reftype);
 use Cwd qw(getcwd);
 use JSON::MaybeXS qw(encode_json decode_json);
 use YAML::XS ();
+use POSIX ();
 use PPI;
 
 Readonly my %config => (
@@ -266,6 +267,7 @@ my %LEDGER = map { $_ => 1 } (
 	'Mutator::apply_mutant: Workspace not prepared',
 	'Mutator::apply_mutant: Relative path not set',
 	'Mutator::apply_mutant: Failed to parse',
+	'Mutator::apply_mutant: Cannot write',
 	'Mutator::prepare_workspace: dircopy failed',
 	'Mutator::run_tests: true',
 	'Mutator::run_tests: empty string',
@@ -3327,6 +3329,14 @@ subtest 'Mutator::prepare_workspace / apply_mutant - documented croaks' => sub {
 	ok(-f $copy, 'holding a copy of lib');
 	unlink $copy or die $!;
 	_croaks_ok(sub { $m->apply_mutant($mutants->[0]) }, "Failed to parse $copy", 'Mutator::apply_mutant: Failed to parse');
+
+	# A save that fails (a full disk) is reported, not ignored
+	$ws = $m->prepare_workspace;
+	$copy = File::Spec->catfile($ws, 'lib', 'M.pm');
+	Test::Mockingbird::mock('PPI::Document', 'save', sub { $! = POSIX::ENOSPC(); return });
+	my $enospc = do { local $! = POSIX::ENOSPC(); "$!" };
+	_croaks_ok(sub { $m->apply_mutant($mutants->[0]) }, "Cannot write $copy: $enospc", 'Mutator::apply_mutant: Cannot write');
+	Test::Mockingbird::unmock('PPI::Document', 'save');
 };
 
 subtest 'Mutator::apply_mutant - changes the workspace, never the project' => sub {

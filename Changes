@@ -2,6 +2,22 @@ Revision history for App-Test-Generator
 
 0.55
 	[Bug fixes]
+	- CoverageGuidedFuzzer::save_corpus takes an exclusive flock and only
+	  then empties the file, and load_corpus takes a shared one, so a
+	  reader no longer sees a half-written corpus.  Either croaks at once
+	  when the other holds the lock
+	- load_corpus, Mutation::Feedback->new and LCSAJ::Coverage::merge
+	  check that the handle they opened is a plain file, not only the
+	  name: a FIFO put in its place between the check and the open used
+	  to block the read forever
+	- Mutator::apply_mutant makes a read-only workspace copy writable and
+	  croaks "Cannot write TARGET" if the save fails.  A read-only source
+	  file used to give an unmutated copy and no error, so the mutant
+	  looked like a survivor
+	- CoverageGuidedFuzzer->new, minimize_corpus, the first save_corpus,
+	  Mutation::Feedback->new, Mutator::generate_mutants and apply_mutant,
+	  the mutation strategies, LCSAJ->generate and
+	  SchemaExtractor::extract_all no longer clear the caller's $@
 	- A file with a `package` and a `class` block is no longer treated as a
 	  multi-package file, and its methods keep their class and fields, when
 	  PPI parses the class feature (Perl-Critic/PPI#346).  Older PPI

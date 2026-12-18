@@ -2117,8 +2117,7 @@ sub generate
 		if(my $boundaries = $hints->{boundary_values}) {
 			push @edge_case_array, @{$boundaries};
 		}
-		# TODO: Data Flow Anomaly - D~: $invalid is assigned and never read; yamltest_hints->{invalid} is dropped
-		if(my $invalid = $hints->{invalid}) {
+		if($hints->{invalid}) {
 			carp('TODO: handle yamltest_hints->invalid');
 		}
 	}

@@ -5,7 +5,12 @@ use warnings;
 
 use autodie qw(:all);
 use Carp qw(croak);
+use Fcntl qw(O_RDONLY);
 use JSON::MaybeXS;
+use Readonly;
+
+# Not defined on MSWin32, which has no FIFOs to guard against
+Readonly my $O_NONBLOCK => eval { Fcntl::O_NONBLOCK() } // 0;
 
 our $VERSION = '0.54';
 
@@ -183,18 +188,23 @@ sub _slurp {
 	# autodie is disabled for this open for the same reason as in
 	# merge() above -- it would otherwise make the custom "Cannot
 	# read" message unreachable dead code.
-	no autodie qw(open);
+	no autodie qw(sysopen close);
 
-	# A device or FIFO would block or never reach end of file
+	# A device or FIFO would block or never reach end of file.  The
+	# handle is checked as well, so a file swapped in after the name
+	# check is caught; O_NONBLOCK keeps the open of a FIFO from waiting.
 	croak "Cannot read $file: not a plain file" if -e $file && !-f _;
-	# TODO: Data Flow Anomaly - TOCTOU: checked with -e/-f above, opened by name here; a FIFO swapped in between blocks this open
-	open my $fh, '<', $file or croak "Cannot read $file: $!";
+	sysopen(my $fh, $file, O_RDONLY | $O_NONBLOCK) or croak "Cannot read $file: $!";
+	if(!-f $fh) {
+		close $fh;
+		croak "Cannot read $file: not a plain file";
+	}
 
 	# Localise $/ to undef to slurp entire file in one read
-	local $/;
+	my $content = do { local $/; <$fh> };
+	close $fh;
 
-	# TODO: Data Flow Anomaly - O~: $fh is never closed explicitly; it is released only when the sub returns
-	return <$fh>;
+	return $content;
 }
 
 1;

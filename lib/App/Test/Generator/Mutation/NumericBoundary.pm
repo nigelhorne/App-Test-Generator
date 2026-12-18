@@ -67,6 +67,8 @@ A boolean.
 
 sub applies_to {
 	my ($self, $doc) = @_;
+	# PPI's find and the eval around each mutant clear $@
+	local $@;
 	my $ops = $doc->find('PPI::Token::Operator') || [];
 	for my $op (@{$ops}) {
 		next unless exists $FLIP{$op->content()};
@@ -174,6 +176,8 @@ and carries on without it.
 
 sub mutate {
 	my ($self, $doc) = @_;
+	# PPI's find and the eval around each mutant clear $@
+	local $@;
 
 	# Find all operator tokens in the document
 	my $ops = $doc->find('PPI::Token::Operator') || [];

@@ -144,6 +144,9 @@ split points - complex nested structures may not be fully represented.
 sub generate {
 	my ($class, $file, $out_dir) = @_;
 
+	# PPI and the analysers evaluate code; keep the caller's $@
+	local $@;
+
 	# Apply default output directory if not supplied
 	$out_dir //= $DEFAULT_OUT_DIR;
 
@@ -435,7 +438,8 @@ sub _ppi_document {
 	close($fh);
 
 	return unless defined $source;
-	# TODO: Data Flow Anomaly - PPI::Document->new clears $@ and $@ is not localised here, so every caller that parses clears its caller's $@ (t/data-flow.t DF74)
+	# PPI::Document->new clears $@
+	local $@;
 	return PPI::Document->new(\$source, filename => $path);
 }
 

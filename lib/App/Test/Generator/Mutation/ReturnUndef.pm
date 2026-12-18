@@ -62,6 +62,8 @@ whose first token is C<return>), false otherwise.
 
 sub applies_to {
 	my ($self, $doc) = @_;
+	# PPI's find and the eval around each mutant clear $@
+	local $@;
 
 	# PPI >= 1.270 classifies return as PPI::Statement::Break rather
 	# than the dedicated PPI::Statement::Return class -- scan the whole
@@ -171,6 +173,8 @@ and carries on without it.
 
 sub mutate {
 	my ($self, $doc) = @_;
+	# PPI's find and the eval around each mutant clear $@
+	local $@;
 
 	# PPI >= 1.270 classifies return statements as PPI::Statement::Break
 	# rather than PPI::Statement::Return -- use a custom predicate

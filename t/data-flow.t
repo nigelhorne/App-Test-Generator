@@ -15,16 +15,18 @@
 #                      K never; load_corpus does not restore it
 #   $self->{stats}     D new()            U _build_report(); never reset
 #   save_corpus $text  D encode (before O) U print     K scope exit
-#   save_corpus $fh    O open '>:raw'     U print      C close (checked)
-#   load_corpus $mode  D stat             U S_ISREG    (TOCTOU window to open)
-#   load_corpus $fh    O open '<:raw'     U readline   C close
+#   save_corpus $fh    O sysopen (no truncate) U LOCK_EX|LOCK_NB, truncate,
+#                      print                C close (checked)
+#   load_corpus $fh    O sysopen O_NONBLOCK U S_ISREG on the handle,
+#                      LOCK_SH|LOCK_NB, readline         C close
 #   load_corpus $data  D decode           U validated whole, then pushed
-#   _fingerprint $@    D eval (not localised: clobbers caller's $@)
+#   $@                 every eval and PPI parse runs under local $@
 #
 # Mutation::Feedback
 #   {results}          D new() (a hashref argument is aliased, not copied)
 #                      U survivors(), proposals()
-#   new $fh            O open '<'          U readline   C close
+#   new $fh            O sysopen O_NONBLOCK U -f on the handle, readline
+#                      C close
 #   {proposals}        D proposals() //=   U apply_to_schema(); never refreshed
 #   _source_line $fh   O open '<'          U readline   C close on every return
 #   $schema->{input}   U apply_to_schema() D' min/max added in place
@@ -36,21 +38,23 @@
 #   {_relative}        D prepare_workspace() U apply_mutant()
 #   {_lib_basename}    D prepare_workspace() U apply_mutant()
 #   workspace file     D dircopy           U _ppi_document()
-#                      D' $doc->save (result not checked)
+#                      D' $doc->save (made writable first; checked)
 #
 # Exporter::YAML
 #   $path              D export()          U DumpFile (O/U/C inside YAML::XS)
 #   $write_error       D __WARN__ handler  U croak after DumpFile
 #
 # LCSAJ::Coverage
-#   _slurp $fh         O open '<'          U readline   C implicit at sub exit
+#   _slurp $fh         O sysopen O_NONBLOCK U -f on the handle, readline
+#                      C close
 #   merge $fh          O open '>'          U print      C close (checked)
 #
 # Analyzer::*, Planner::*, Model::Method, BenchmarkGenerator: see the
 # per-group comments below.
 #
-# Anomalies found are marked "# TODO: Data Flow Anomaly" in lib/; the
-# subtests that show them run inside TODO blocks.
+# DF54, DF64, DF69, DF71 and DF74 were written against anomalies found
+# by this analysis (unlocked in-place corpus writes, an unchecked save,
+# a stat-then-open window, $@ cleared by library calls), since fixed.
 # ======================================================================
 
 use strict;
@@ -946,8 +950,12 @@ sub _in_dir {
 	my ($dir, $code) = @_;
 	my $orig = cwd();
 	chdir $dir or die "chdir $dir: $!";
-	my @r = eval { $code->() };
-	my $e = $@;
+	my (@r, $e);
+	{
+		local $@;
+		@r = eval { $code->() };
+		$e = $@;
+	}
 	chdir $orig;
 	die $e if $e;
 	return @r;
@@ -1279,7 +1287,8 @@ subtest 'DF53 - load_corpus of a file that cannot be read (EACCES)' => sub {
 };
 
 subtest 'DF54 - load_corpus racing a truncating writer: empty or half-written file fails cleanly' => sub {
-	# save_corpus truncates in place, so a reader can see these states
+	# What a reader would see if a writer died after truncating; a live
+	# writer holds LOCK_EX, which DF71 covers
 	my $dir = tempdir(CLEANUP => 1);
 	my $path = File::Spec->catfile($dir, $CORPUS_NAME);
 	_saved_fuzzer($path);
@@ -1455,13 +1464,13 @@ subtest 'DF63 - LCSAJ::Coverage::merge over an output that cannot be written' =>
 # GROUP G: Mutator workspace lifecycle (DF64-DF67)
 # ==================================================================
 
-subtest 'DF64 - apply_mutant on a read-only workspace copy must not fail silently' => sub {
-	# dircopy keeps the mode, so a read-only source gives a read-only copy;
-	# $doc->save then fails and apply_mutant discards the result
+subtest 'DF64 - apply_mutant mutates the workspace copy of a read-only source' => sub {
+	# dircopy keeps the mode, so a read-only source gives a read-only
+	# copy; apply_mutant makes only the copy writable before saving
 	my ($dir, $m, $pm) = _mutator_project();
 
 	SKIP: {
-		skip_unless_can_revoke('write', 2, $dir);
+		skip_unless_can_revoke('write', 3, $dir);
 		with_revoked(write => $pm, sub {
 			my ($applied, $copy) = _in_dir($dir, sub {
 				my @mutants = $m->generate_mutants();
@@ -1469,11 +1478,9 @@ subtest 'DF64 - apply_mutant on a read-only workspace copy must not fail silentl
 				my $ok = eval { $m->apply_mutant($mutants[0]); 1 };
 				return ($ok, _read_bytes(File::Spec->catfile($ws, 'lib', 'Foo.pm')));
 			});
+			ok(!(stat $pm)[2] || !((stat $pm)[2] & oct('200')), 'the original is still read-only');
 			is(_read_bytes($pm), $MUT_SOURCE, 'the original is not written');
-			TODO: {
-				local $TODO = 'apply_mutant ignores the result of $doc->save (Mutator.pm TODO)';
-				ok(!$applied || $copy ne $MUT_SOURCE, 'apply_mutant either mutates the copy or croaks');
-			}
+			ok($applied && $copy ne $MUT_SOURCE, 'apply_mutant lives and the copy is mutated');
 		});
 	}
 };
@@ -1533,29 +1540,28 @@ subtest 'DF67 - each prepare_workspace is a fresh snapshot; earlier ones live un
 # ==================================================================
 # GROUP H: TOCTOU and concurrency (DF68-DF73)
 #
-# load_corpus checks the path with stat, then opens it by name.  A child
-# perl replaces CORE::GLOBAL::stat (Test::Mockingbird::mock_core) before
-# loading the module; the mock calls the real stat, so the check passes,
-# and then alters the file, as another process could, before the open.
+# load_corpus checks the name, then opens it with sysopen and checks the
+# handle.  A child perl replaces CORE::GLOBAL::sysopen before loading the
+# module; the replacement alters the file, as another process could, after
+# the name check and just before the open.  Test::Mockingbird::mock_core
+# cannot do this: it loses the alias to "my $fh", so the open dies with
+# "Can't use string as a symbol ref".  An alarm stops a child that blocks.
 # ==================================================================
 
 Readonly my $TOCTOU_CHILD => <<'PERL';
 use strict;
 use warnings;
 use POSIX ();
-use Test::Mockingbird;
 our ($TARGET, $ACTION, $BLOCK);
 BEGIN {
 	($TARGET, $ACTION, $BLOCK) = @ARGV;
 	my $fired = 0;
-	mock_core 'stat' => sub {
-		my ($real_stat, @args) = @_;
-		my @st = $real_stat->(@args);
-		if(!$fired && defined($args[0]) && !ref($args[0]) && $args[0] eq $TARGET) {
+	*CORE::GLOBAL::sysopen = sub (*$$;$) {
+		if(!$fired && defined($_[1]) && $_[1] eq $TARGET) {
 			$fired = 1;
 			main::alter();
 		}
-		return wantarray ? @st : $st[0];
+		return @_ > 3 ? CORE::sysopen($_[0], $_[1], $_[2], $_[3]) : CORE::sysopen($_[0], $_[1], $_[2]);
 	};
 }
 sub alter {
@@ -1564,7 +1570,6 @@ sub alter {
 	} elsif($ACTION eq 'fifo') {
 		unlink($TARGET) or die "unlink: $!";
 		POSIX::mkfifo($TARGET, oct('600')) or die "mkfifo: $!";
-		alarm($BLOCK);
 	} elsif($ACTION eq 'corrupt') {
 		open(my $fh, '>', $TARGET) or die "open: $!";
 		print {$fh} '{"corpus":[{"input":1},2]}';
@@ -1576,6 +1581,7 @@ my $f = App::Test::Generator::CoverageGuidedFuzzer->new(
 	schema => { input => { type => 'integer' } }, target_sub => sub { 1 }, iterations => 1, seed => 1,
 );
 push @{ $f->corpus }, { input => 42, coverage => {} };
+alarm($BLOCK);
 my $ok = eval { $f->load_corpus($TARGET); 1 };
 my $err = $ok ? '' : $@;
 $err =~ s/\n.*//s;
@@ -1593,7 +1599,7 @@ sub _toctou_child {
 	return \%r;
 }
 
-subtest 'DF68 - TOCTOU: corpus deleted between the stat check and the open' => sub {
+subtest 'DF68 - TOCTOU: corpus deleted between the name check and the open' => sub {
 	my $dir = tempdir(CLEANUP => 1);
 	my $path = File::Spec->catfile($dir, $CORPUS_NAME);
 	_saved_fuzzer($path);
@@ -1604,20 +1610,18 @@ subtest 'DF68 - TOCTOU: corpus deleted between the stat check and the open' => s
 	is($r->{size}, 1, 'the corpus is unchanged');
 };
 
-subtest 'DF69 - TOCTOU: a FIFO swapped in between the stat check and the open' => sub {
+subtest 'DF69 - TOCTOU: a FIFO swapped in between the name check and the open' => sub {
 	SKIP: {
-		skip 'no FIFOs on MSWin32', 2 if $^O eq 'MSWin32';
+		skip 'no FIFOs on MSWin32', 3 if $^O eq 'MSWin32';
 		my $dir = tempdir(CLEANUP => 1);
 		my $path = File::Spec->catfile($dir, $CORPUS_NAME);
 		_saved_fuzzer($path);
 
 		my $r = _toctou_child($path, 'fifo');
 		my $blocked = ($r->{status} & 127) == $SIGALRM;
-		ok($blocked || defined($r->{error}), "the child finished or was stopped by its ${BLOCK_SECONDS}s alarm") or diag($r->{stderr});
-		TODO: {
-			local $TODO = 'load_corpus opens by name after stat (CoverageGuidedFuzzer.pm TODO)';
-			ok(!$blocked && ($r->{error} // '') =~ /not a plain file/, 'load_corpus refuses the FIFO without blocking');
-		}
+		ok(!$blocked, "load_corpus does not block (${BLOCK_SECONDS}s alarm)") or diag($r->{stderr});
+		like($r->{error}, qr/^Cannot read corpus from \Q$path\E: not a plain file/, 'the FIFO is refused on the handle');
+		is($r->{size}, 1, 'the corpus is unchanged');
 	}
 };
 
@@ -1632,7 +1636,7 @@ subtest 'DF70 - TOCTOU: corpus replaced by a bad one between check and open' => 
 	is($r->{size}, 1, 'nothing from it is added');
 };
 
-subtest 'DF71 - save_corpus while another handle holds LOCK_EX' => sub {
+subtest 'DF71 - save_corpus and load_corpus while another handle holds LOCK_EX' => sub {
 	my $dir = tempdir(CLEANUP => 1);
 	my $path = File::Spec->catfile($dir, $CORPUS_NAME);
 	_saved_fuzzer($path, seed => $SEED);
@@ -1640,16 +1644,20 @@ subtest 'DF71 - save_corpus while another handle holds LOCK_EX' => sub {
 
 	open(my $holder, '<', $path) or die "Cannot read $path: $!";
 	SKIP: {
-		skip 'flock is not available here', 2
+		skip 'flock is not available here', 6
 			unless eval { flock($holder, LOCK_EX | LOCK_NB) };
 		my $other = _fuzzer(seed => $OTHER_SEED);
 		$other->run();
-		my $saved = eval { $other->save_corpus($path); 1 };
-		TODO: {
-			local $TODO = 'save_corpus takes no lock (CoverageGuidedFuzzer.pm TODO)';
-			ok(!$saved, 'save_corpus refuses while the file is locked');
-			ok(_read_bytes($path) eq $before, 'the locked file is left as it was');
-		}
+		my ($err, $fds_before, $fds_after) = _fd_delta(sub { $other->save_corpus($path) });
+		like($err, qr/^Cannot write corpus to \Q$path\E: /, 'save_corpus refuses while the file is locked');
+		ok(_read_bytes($path) eq $before, 'the locked file is not truncated or rewritten');
+		_fd_neutral_ok($fds_before, $fds_after, 'refused save_corpus');
+
+		my $loader = _fuzzer();
+		($err, $fds_before, $fds_after) = _fd_delta(sub { $loader->load_corpus($path) });
+		like($err, qr/^Cannot read corpus from \Q$path\E: /, 'load_corpus refuses while a writer holds the lock');
+		is(scalar @{ $loader->corpus }, 0, 'nothing is loaded');
+		_fd_neutral_ok($fds_before, $fds_after, 'refused load_corpus');
 	}
 	close($holder);
 };
@@ -1681,7 +1689,7 @@ subtest 'DF73 - edits to the original after prepare_workspace do not reach the s
 # GROUP I: global state is not polluted (DF74-DF75)
 # ==================================================================
 
-# Each entry: [ name, code, reason it is known to clear $@ or undef ]
+# Each entry: [ name, code ]
 sub _global_state_ops {
 	my $dir = tempdir(CLEANUP => 1);
 	my $corpus = File::Spec->catfile($dir, $CORPUS_NAME);
@@ -1692,36 +1700,36 @@ sub _global_state_ops {
 	my ($fb_dir, $results) = _feedback_project();
 	my $results_file = _write_bytes(File::Spec->catfile($fb_dir, 'mutation.json'), encode_json($results));
 	my ($m_dir, $m) = _mutator_project();
-	my $ppi_reason = 'PPI::Document->new clears $@ (_ppi_document TODO)';
 
 	return [
-		[ 'run', sub { $fuzzer->run() }, undef ],
-		# The first save_corpus also clears $@ in _load_json_module's
-		# eval; the cache is warm by now
-		[ 'save_corpus', sub { $fuzzer->save_corpus($corpus) }, undef ],
-		[ 'CoverageGuidedFuzzer new', sub { _fuzzer() }, 'new() does not localise $@ around require Devel::Cover (CoverageGuidedFuzzer.pm TODO)' ],
-		[ 'load_corpus', sub { $loader->load_corpus($corpus) }, undef ],
-		[ 'minimize_corpus', sub { $fuzzer->minimize_corpus() }, '_fingerprint does not localise $@ (CoverageGuidedFuzzer.pm TODO)' ],
-		[ 'Exporter::YAML export', sub { App::Test::Generator::Exporter::YAML->export({ a => 1 }, File::Spec->catfile($dir, 'p.yml')) }, undef ],
-		[ 'LCSAJ::Coverage::merge', sub { App::Test::Generator::LCSAJ::Coverage::merge($paths, $hits, File::Spec->catfile($dir, 'm.json')) }, undef ],
-		[ 'Feedback survivors', sub { _feedback($fb_dir, $results)->survivors() }, undef ],
-		[ 'Feedback new from a file', sub { _feedback($fb_dir, $results_file) }, 'new() does not localise $@ (Feedback.pm TODO)' ],
-		[ 'PodExampleExtractor extract', sub { App::Test::Generator::PodExampleExtractor->new(file => File::Spec->catfile($fb_dir, split m{/}, $FB_FILE))->extract() }, undef ],
-		[ 'BenchmarkGenerator generate', sub { App::Test::Generator::BenchmarkGenerator->new(schema => { %{$INT_SCHEMA}, module => 'Foo' })->generate() }, undef ],
-		[ 'Mutator generate_mutants', sub { _in_dir($m_dir, sub { $m->generate_mutants() }) }, $ppi_reason ],
+		[ 'run', sub { $fuzzer->run() } ],
+		[ 'save_corpus', sub { $fuzzer->save_corpus($corpus) } ],
+		[ 'CoverageGuidedFuzzer new', sub { _fuzzer() } ],
+		[ 'load_corpus', sub { $loader->load_corpus($corpus) } ],
+		[ 'minimize_corpus', sub { $fuzzer->minimize_corpus() } ],
+		[ 'Exporter::YAML export', sub { App::Test::Generator::Exporter::YAML->export({ a => 1 }, File::Spec->catfile($dir, 'p.yml')) } ],
+		[ 'LCSAJ::Coverage::merge', sub { App::Test::Generator::LCSAJ::Coverage::merge($paths, $hits, File::Spec->catfile($dir, 'm.json')) } ],
+		[ 'Feedback survivors', sub { _feedback($fb_dir, $results)->survivors() } ],
+		[ 'Feedback new from a file', sub { _feedback($fb_dir, $results_file) } ],
+		[ 'PodExampleExtractor extract', sub { App::Test::Generator::PodExampleExtractor->new(file => File::Spec->catfile($fb_dir, split m{/}, $FB_FILE))->extract() } ],
+		[ 'BenchmarkGenerator generate', sub { App::Test::Generator::BenchmarkGenerator->new(schema => { %{$INT_SCHEMA}, module => 'Foo' })->generate() } ],
+		[ 'Mutator generate_mutants', sub { _in_dir($m_dir, sub { $m->generate_mutants() }) } ],
+		[ 'Mutator prepare_workspace and apply_mutant', sub {
+			_in_dir($m_dir, sub {
+				my @mutants = $m->generate_mutants();
+				$m->prepare_workspace();
+				$m->apply_mutant($mutants[0]);
+			});
+		} ],
 	];
 }
 
 subtest 'DF74 - $@ set by the caller survives every public call' => sub {
 	for my $op (@{ _global_state_ops() }) {
-		my ($name, $code, $known) = @{$op};
+		my ($name, $code) = @{$op};
 		local $@ = $SENTINEL_ERR;
 		$code->();
-		my $after = $@;
-		TODO: {
-			local $TODO = $known;
-			is($after, $SENTINEL_ERR, "$name keeps \$\@");
-		}
+		is($@, $SENTINEL_ERR, "$name keeps \$\@");
 	}
 };
 
@@ -1736,6 +1744,49 @@ subtest 'DF75 - $_, $/, $, and $\ survive every public call' => sub {
 		is($_, $SENTINEL_TOPIC, "$name keeps \$_");
 		is($/, "\n", "$name keeps \$/");
 		ok(!defined($,) && !defined($\), "$name keeps \$, and \$\\");
+	}
+};
+
+subtest 'DF76 - $@ survives the first call in a fresh process' => sub {
+	# Some evals (lazy requires in PPI and the JSON loader) only run on
+	# first use, which the earlier subtests have already made; a child
+	# perl sees them
+	my $child = <<'PERL';
+use strict;
+use warnings;
+use File::Temp qw(tempdir);
+use App::Test::Generator::CoverageGuidedFuzzer;
+use App::Test::Generator::LCSAJ;
+use App::Test::Generator::Mutator;
+use App::Test::Generator::SchemaExtractor;
+my ($source) = @ARGV;
+my $dir = tempdir(CLEANUP => 1);
+mkdir("$dir/lib") or die "mkdir: $!";
+open(my $fh, '>', "$dir/lib/Foo.pm") or die "open: $!";
+print {$fh} $source;
+close($fh) or die "close: $!";
+chdir($dir) or die "chdir: $!";
+my $sentinel = 'sentinel';
+sub check { my ($name, $code) = @_; local $@ = $sentinel; $code->(); print "$name=", ($@ eq $sentinel ? 'kept' : 'cleared'), "\n" }
+my $m = App::Test::Generator::Mutator->new(file => 'lib/Foo.pm', lib_dir => 'lib');
+my @mutants;
+check(generate_mutants => sub { @mutants = $m->generate_mutants() });
+check(apply_mutant => sub { $m->prepare_workspace(); $m->apply_mutant($mutants[0]) });
+my $f;
+check(fuzzer_new => sub { $f = App::Test::Generator::CoverageGuidedFuzzer->new(schema => { input => { type => 'integer' } }, target_sub => sub { 1 }, iterations => 2, seed => 1) });
+$f->run();
+check(save_corpus => sub { $f->save_corpus("$dir/c.json") });
+check(lcsaj_generate => sub { App::Test::Generator::LCSAJ->generate('lib/Foo.pm', "$dir/l") });
+check(extract_all => sub { App::Test::Generator::SchemaExtractor->new(input_file => 'lib/Foo.pm', output_dir => "$dir/s", quiet => 1)->extract_all() });
+PERL
+
+	my ($out, $err) = ('', '');
+	my @inc = map { ('-I', File::Spec->rel2abs($_)) } grep { !ref } @INC;
+	run3([ $^X, @inc, '-e', $child, $MUT_SOURCE ], \undef, \$out, \$err);
+	is($?, 0, 'the child exits normally') or diag($err);
+	my %result = $out =~ /^(\w+)=(\w+)$/mg;
+	for my $name (qw(generate_mutants apply_mutant fuzzer_new save_corpus lcsaj_generate extract_all)) {
+		is($result{$name}, 'kept', "$name keeps \$\@ on first use");
 	}
 };
 

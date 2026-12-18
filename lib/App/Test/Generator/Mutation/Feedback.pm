@@ -3,8 +3,13 @@ package App::Test::Generator::Mutation::Feedback;
 use strict;
 use warnings;
 use Carp qw(croak carp);
+use Fcntl qw(O_RDONLY);
 use File::Spec;
 use JSON::MaybeXS qw(decode_json);
+use Readonly;
+
+# Not defined on MSWin32, which has no FIFOs to guard against
+Readonly my $O_NONBLOCK => eval { Fcntl::O_NONBLOCK() } // 0;
 
 our $VERSION = '0.54';
 
@@ -311,13 +316,18 @@ sub new {
 		croak "mutation_results '$results' does not exist"
 			unless -f $results || $!{EACCES};
 
-		# TODO: Data Flow Anomaly - TOCTOU: checked with -f above, opened by name here; a FIFO swapped in between blocks this open
-		open(my $fh, '<', $results)
+		# Checked again on the handle: a FIFO swapped in after the -f test
+		# would otherwise block the read
+		sysopen(my $fh, $results, O_RDONLY | $O_NONBLOCK)
 			or croak "Cannot read mutation_results '$results': $!";
+		if(!-f $fh) {
+			close($fh);
+			croak "mutation_results '$results' does not exist";
+		}
 		my $raw = do { local $/; <$fh> };
 		close($fh);
 
-		# TODO: Data Flow Anomaly - $@ is not localised, so a successful new() clears the caller's $@ (t/data-flow.t DF74)
+		local $@;
 		$results = eval { decode_json($raw) };
 		croak "mutation_results '$args{mutation_results}' is not valid JSON: $@"
 			if $@;
@@ -342,8 +352,7 @@ sub survivors {
 
 	my %seen;
 	my @survivors = grep {
-		# TODO: Data Flow Anomaly - D~: $status is assigned and never read; the comparison alone is needed
-		(my $status = $_->{status} // 'Survived') eq 'Survived'
+		($_->{status} // 'Survived') eq 'Survived'
 			&& !$seen{ $_->{file} // '' }{ $_->{id} // '' }++
 	} @{ $self->{results}{survived} || [] };
 

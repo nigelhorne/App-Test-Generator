@@ -3,7 +3,7 @@ package App::Test::Generator::CoverageGuidedFuzzer;
 use strict;
 use warnings;
 use Carp    qw(croak);
-use Fcntl   qw(S_ISREG);
+use Fcntl   qw(:flock O_CREAT O_RDONLY O_WRONLY S_ISREG);
 use feature 'state';
 use Readonly;
 
@@ -23,6 +23,9 @@ Readonly my $MATCHES_REGEX_TIMEOUT_SECS => 1; # ReDoS guard for schema 'matches'
 Readonly my $DEFAULT_MAX_ARRAY    => 4;     # max elements in random array (0..N)
 Readonly my $INT32_MAX            => 2**31 - 1;
 Readonly my $INT32_MIN            => -(2**31);
+
+# Not defined on MSWin32, which has no FIFOs to guard against
+Readonly my $O_NONBLOCK => eval { Fcntl::O_NONBLOCK() } // 0;
 
 # --------------------------------------------------
 # Character set and interesting-string constants —
@@ -303,7 +306,7 @@ sub new {
 	srand($self->{seed});
 
 	# Probe for Devel::Cover availability once at construction time
-	# TODO: Data Flow Anomaly - $@ is not localised, so new() clears the caller's $@ (t/data-flow.t DF74)
+	local $@;
 	$self->{_cover_available} = eval { require Devel::Cover; 1 } ? 1 : 0;
 
 	# Warn once per process if coverage guidance is unavailable
@@ -571,7 +574,10 @@ No path argument was supplied.
 =item C<Cannot write corpus to $path: $!>
 
 The file could not be opened for writing (permissions, missing directory,
-etc.), or could not be written in full (for example a full disk).
+etc.), or could not be written in full (for example a full disk).  It is
+also raised, with the "resource temporarily unavailable" text, when another
+process holds a lock on the file: C<save_corpus> takes an exclusive
+C<flock> without waiting, and does not empty the file until it holds it.
 
 =item C<No JSON module available; install JSON or JSON::MaybeXS>
 
@@ -609,9 +615,17 @@ sub save_corpus {
 		bugs   => $self->{bugs},
 	});
 
-	# TODO: Data Flow Anomaly - no flock and an in-place truncate: a concurrent load_corpus can read an empty or half-written file, and a writer holding LOCK_EX is ignored (t/data-flow.t DF71)
-	open my $fh, '>:raw', $path
+	# Opened without truncating, so another process's lock is seen
+	# before the file is emptied
+	sysopen(my $fh, $path, O_WRONLY | O_CREAT)
 		or croak "Cannot write corpus to $path: $!";
+	binmode($fh, ':raw');
+	_lock($fh, LOCK_EX) or croak "Cannot write corpus to $path: $!";
+
+	# A device such as /dev/full cannot be truncated
+	if(-f $fh) {
+		truncate($fh, 0) or croak "Cannot write corpus to $path: $!";
+	}
 
 	# A full disk often shows only when the buffer is flushed at close
 	print {$fh} $text or croak "Cannot write corpus to $path: $!";
@@ -679,7 +693,10 @@ No path argument was supplied.
 
 =item C<Cannot read corpus from $path: $!>
 
-The file could not be opened for reading (missing file, permissions, etc.).
+The file could not be opened for reading (missing file, permissions, etc.),
+or another process is writing it: C<load_corpus> takes a shared C<flock>
+without waiting.  On a filesystem that does not do locking both methods
+go ahead without a lock.
 
 =item C<Cannot read corpus from $path: not a plain file>
 
@@ -720,14 +737,24 @@ sub load_corpus {
 
 	my $json = _load_json_module();
 
-	# A device or FIFO would block or never reach end of file
-	my $mode = (stat $path)[2];
+	# A device or FIFO would block or never reach end of file.  The name
+	# is checked first (MSWin32 cannot open a directory at all), then the
+	# handle, so a file swapped in between is caught too.  O_NONBLOCK
+	# keeps the open of a FIFO from waiting for a writer.
 	croak "Cannot read corpus from $path: not a plain file"
-		if defined($mode) && !S_ISREG($mode);
-
-	# TODO: Data Flow Anomaly - TOCTOU: the path is checked by stat above but opened by name here; a FIFO swapped in between makes this open block forever (t/data-flow.t DF69)
-	open my $fh, '<:raw', $path
+		if -e $path && !-f _;
+	sysopen(my $fh, $path, O_RDONLY | $O_NONBLOCK)
 		or croak "Cannot read corpus from $path: $!";
+	if(!S_ISREG((stat $fh)[2])) {
+		close $fh;
+		croak "Cannot read corpus from $path: not a plain file";
+	}
+	binmode($fh, ':raw');
+	if(!_lock($fh, LOCK_SH)) {
+		my $err = $!;
+		close $fh;
+		croak "Cannot read corpus from $path: $err";
+	}
 
 	my $text = do { local $/; <$fh> };
 	close $fh;
@@ -894,12 +921,12 @@ sub minimize_corpus {
 sub _fingerprint {
 	my ($val) = @_;
 	return 'null' unless defined $val;
+	local $@;
 	state $encoder;
 	unless ($encoder) {
 		my $mod = eval { _load_json_module() };
 		$encoder = ($mod && eval { $mod->new->canonical(1) }) || _dumper_encoder();
 	}
-	# TODO: Data Flow Anomaly - $@ is not localised, so minimize_corpus clears the caller's $@ (t/data-flow.t DF74)
 	return eval { $encoder->encode($val) } // "$val";
 }
 
@@ -917,6 +944,31 @@ sub App::Test::Generator::CoverageGuidedFuzzer::DumperEncoder::encode {
 	local $Data::Dumper::Terse = 1;
 	local $Data::Dumper::Useqq = 1;
 	return Data::Dumper::Dumper($val);
+}
+
+# --------------------------------------------------
+# _lock
+#
+# Take a flock without waiting.
+#
+# Entry:      $fh   - an open handle.
+#             $mode - LOCK_SH or LOCK_EX.
+#
+# Exit:       Returns true when the lock is held, or
+#             when the filesystem does not do locking.
+#             Returns false, with $! set, when another
+#             process holds a conflicting lock.
+#
+# Notes:      Some filesystems (some NFS mounts) refuse
+#             flock outright; locking is then skipped
+#             rather than making the corpus unusable.
+# --------------------------------------------------
+sub _lock {
+	my ($fh, $mode) = @_;
+
+	return 1 if flock($fh, $mode | LOCK_NB);
+	return 0 if $!{EWOULDBLOCK} || $!{EAGAIN} || $!{EACCES};
+	return 1;
 }
 
 # --------------------------------------------------
@@ -938,6 +990,7 @@ sub App::Test::Generator::CoverageGuidedFuzzer::DumperEncoder::encode {
 sub _load_json_module {
 	state $cached;
 	return $cached if defined $cached;
+	local $@;
 	for my $mod (@JSON_MODULES) {
 		# Convert package name to file path — require $var does not
 		# do the :: -> / conversion that bareword require does
