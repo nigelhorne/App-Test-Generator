@@ -2140,7 +2140,10 @@ subtest 'Sabotage: a target that hangs is stopped, and the run carries on' => su
 	is($calls, $INTEG{fuzz_iterations}, 'target_sub was called once per iteration');
 	is($report->{bugs_found}, 1, 'one bug: the hung call');
 	is($report->{bugs}[0]{error}, $TIMEOUT_MESSAGE, 'recorded with the documented message');
-	cmp_ok($left, '>=', $INTEG{caller_alarm_min}, "the caller's alarm is back, with its time left");
+	SKIP: {
+		skip 'alarm() on MSWin32 always returns 0, not the time left', 1 if $^O eq 'MSWin32';
+		cmp_ok($left, '>=', $INTEG{caller_alarm_min}, "the caller's alarm is back, with its time left");
+	}
 	is($@, 'caller error', '$@ is left as it was');
 };
 

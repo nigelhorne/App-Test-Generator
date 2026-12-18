@@ -2410,13 +2410,13 @@ subtest 'Upstream: the JSON decoder in Mutation::Feedback fails' => sub {
 
 	for my $value (undef, 0, '') {
 		my $label = defined $value ? "'$value'" : 'undef';
-		mock 'App::Test::Generator::Mutation::Feedback::decode_json' => sub { $value };
+		mock 'App::Test::Generator::Mutation::Feedback::_decode_json' => sub { $value };
 		throws_ok { App::Test::Generator::Mutation::Feedback->new(mutation_results => $results) }
 			qr/^mutation_results must decode to a hashref/, "decoder returning $label";
 		restore_all();
 	}
 
-	mock 'App::Test::Generator::Mutation::Feedback::decode_json' => sub { die "unexpected end of string while parsing JSON string\n" };
+	mock 'App::Test::Generator::Mutation::Feedback::_decode_json' => sub { die "unexpected end of string while parsing JSON string\n" };
 	throws_ok { App::Test::Generator::Mutation::Feedback->new(mutation_results => $results) }
 		qr/^mutation_results '\Q$results\E' is not valid JSON: unexpected end of string/,
 		'a decoder error names the file and keeps the reason';
@@ -2505,10 +2505,13 @@ PERL
 	ok(!$child->{timed_out}, 'the child finished');
 	my $r = _ec_parse_report($child->{output});
 	is($r->{seed}, $r->{frozen}, 'the default seed is the current time (POD: "seed defaults to time()")');
-	is($r->{slow_left}, $EDGE{minimum_rearm}, 'a caller alarm that expired during the run is re-armed at the minimum, not lost');
-	cmp_ok($r->{quick_left}, '>=', $EDGE{caller_alarm} - $EDGE{minimum_rearm},
-		'a caller alarm with time left keeps (nearly) all of it');
-	cmp_ok($r->{quick_left}, '<=', $EDGE{caller_alarm}, 'and never gains time');
+	SKIP: {
+		skip 'alarm() on MSWin32 always returns 0, not the time left', 3 if $^O eq 'MSWin32';
+		is($r->{slow_left}, $EDGE{minimum_rearm}, 'a caller alarm that expired during the run is re-armed at the minimum, not lost');
+		cmp_ok($r->{quick_left}, '>=', $EDGE{caller_alarm} - $EDGE{minimum_rearm},
+			'a caller alarm with time left keeps (nearly) all of it');
+		cmp_ok($r->{quick_left}, '<=', $EDGE{caller_alarm}, 'and never gains time');
+	}
 };
 
 # ------------------------------------------------------------------
@@ -2644,6 +2647,9 @@ subtest 'A read-only $_ is never assigned to' => sub {
 		lives_ok { App::Test::Generator::LCSAJ->generate($pm, File::Spec->catdir($root, 'l')) } 'LCSAJ';
 		lives_ok { $fuzzer->run(); $fuzzer->minimize_corpus(); $fuzzer->save_corpus($corpus); $fuzzer->load_corpus($corpus) } 'CoverageGuidedFuzzer';
 		lives_ok { App::Test::Generator::Mutation::Feedback->new(mutation_results => $results, source_root => $root)->proposals() } 'Mutation::Feedback';
+		# The fuzzer's srand($seed) makes File::Temp repeat its names, and
+		# MSWin32 refuses to reuse a name still being deleted
+		srand();
 		lives_ok { capture { App::Test::Generator->generate($schema, File::Spec->catfile($root, 'g.t')) } } 'generate';
 		is($_, 'read-only', '$_ is unchanged');
 	}

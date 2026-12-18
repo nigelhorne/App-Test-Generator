@@ -2,6 +2,15 @@ Revision history for App-Test-Generator
 
 0.55
 	[Bug fixes]
+	- PodExampleExtractor no longer dies on perl < 5.38 when a verbatim
+	  line is indented by more than 65534 spaces (a regex quantifier
+	  built from the indentation was over the limit)
+	- CoverageGuidedFuzzer and Mutation::Feedback set allow_nonref, so a
+	  JSON backend that has it off by default no longer gives a raw
+	  decoder error for a corpus or results file holding a bare scalar,
+	  or the same fingerprint for undef and the string 'null'
+	- CoverageGuidedFuzzer->new and its JSON loader no longer call the
+	  caller's $SIG{__DIE__} when an optional module is not installed
 	- SchemaExtractor->new(input_file => undef) croaks "input_file
 	  required" instead of warning twice and reporting that the file ''
 	  does not exist, and strict_pod no longer accepts a value with a

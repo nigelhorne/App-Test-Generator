@@ -5,7 +5,7 @@ use warnings;
 use Carp qw(croak carp);
 use Fcntl qw(O_RDONLY);
 use File::Spec;
-use JSON::MaybeXS qw(decode_json);
+use JSON::MaybeXS ();
 use Readonly;
 
 # Not defined on MSWin32, which has no FIFOs to guard against
@@ -383,7 +383,7 @@ sub new {
 		close($fh);
 
 		local $@;
-		$results = eval { decode_json($raw) };
+		$results = eval { _decode_json($raw) };
 		croak "mutation_results '$args{mutation_results}' is not valid JSON: $@"
 			if $@;
 	}
@@ -600,6 +600,13 @@ sub _normalise {
 	$name =~ s/[^a-z0-9]//g;
 
 	return $name;
+}
+
+# allow_nonref: older JSON backends croak on a top-level scalar, which
+# would be reported as invalid JSON rather than as not a hashref
+sub _decode_json {
+	my ($raw) = @_;
+	return JSON::MaybeXS->new(utf8 => 1, allow_nonref => 1)->decode($raw);
 }
 
 1;

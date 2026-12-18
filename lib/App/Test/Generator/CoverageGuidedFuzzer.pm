@@ -307,6 +307,7 @@ sub new {
 
 	# Probe for Devel::Cover availability once at construction time
 	local $@;
+	local $SIG{__DIE__};
 	$self->{_cover_available} = eval { require Devel::Cover; 1 } ? 1 : 0;
 
 	# Warn once per process if coverage guidance is unavailable
@@ -796,8 +797,11 @@ sub load_corpus {
 	# Files written before 0.48 hold Latin-1 bytes rather than UTF-8;
 	# those fail the UTF-8 decode and are read the old way instead.
 	local $@;
-	my $data = eval { $json->new->utf8->decode($text) }
-		// $json->new->decode($text);
+	# allow_nonref: older backends croak on a top-level scalar instead of
+	# returning it, which would escape without the documented message
+	local $SIG{__DIE__};
+	my $data = eval { $json->new->utf8->allow_nonref->decode($text) }
+		// $json->new->allow_nonref->decode($text);
 
 	# Check the whole file first, so a bad file adds nothing
 	my $entries = ref($data) eq 'HASH' ? ($data->{corpus} // []) : undef;
@@ -959,7 +963,7 @@ sub _fingerprint {
 	state $encoder;
 	unless ($encoder) {
 		my $mod = eval { _load_json_module() };
-		$encoder = ($mod && eval { $mod->new->canonical(1) }) || _dumper_encoder();
+		$encoder = ($mod && eval { $mod->new->canonical(1)->allow_nonref(1) }) || _dumper_encoder();
 	}
 	return eval { $encoder->encode($val) } // "$val";
 }
@@ -1025,6 +1029,7 @@ sub _load_json_module {
 	state $cached;
 	return $cached if defined $cached;
 	local $@;
+	local $SIG{__DIE__};
 	for my $mod (@JSON_MODULES) {
 		# Convert package name to file path — require $var does not
 		# do the :: -> / conversion that bareword require does

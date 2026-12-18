@@ -1748,7 +1748,9 @@ subtest 'Exporter::YAML::export - file name domain and length BVA' => sub {
 
 	my $cwd = Cwd::getcwd();
 	chdir $dir or die "chdir $dir: $!";
-	for my $name ('x', ' leading space', '>looks like a mode', '>>append', "n\xc3\xa4me.yml") {
+	my @names = ('x', ' leading space', "n\xc3\xa4me.yml");
+	push @names, '>looks like a mode', '>>append' unless $^O eq 'MSWin32';
+	for my $name (@names) {
 		lives_ok { $Y->export({ k => 1 }, $name) } "name '$name' is accepted";
 		ok(-f $name, "and is used exactly as given");
 	}

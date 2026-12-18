@@ -1065,7 +1065,7 @@ Readonly my $OTHER_SEED    => 777;
 Readonly my $CORPUS_NAME   => 'corpus.json';
 Readonly my $BLOCK_SECONDS => 3;
 Readonly my $FIFO_MODE     => oct('600');
-Readonly my $SIGALRM       => POSIX::SIGALRM();
+Readonly my $SIGALRM       => do { local $@; eval { POSIX::SIGALRM() } };
 Readonly my $SENTINEL_ERR  => 'sentinel error';
 Readonly my $SENTINEL_TOPIC => 'sentinel topic';
 Readonly my $EACCES_TEXT   => do { local $! = EACCES; "$!" };

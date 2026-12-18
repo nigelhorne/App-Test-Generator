@@ -414,7 +414,12 @@ sub _dedent {
 	return '' unless @non_empty;
 	my ($min) = sort { $a <=> $b }
 	            map  { /^([ \t]*)/ ? length($1) : 0 } @non_empty;
-	s/^[ \t]{0,$min}// for @lines;
+	# substr, not s/^[ \t]{0,$min}//: perl < 5.38 refuses a quantifier
+	# above 65534, and the indentation comes from the input
+	for my $line (@lines) {
+		my ($lead) = $line =~ /^([ \t]*)/;
+		substr($line, 0, length($lead) < $min ? length($lead) : $min, '');
+	}
 	my $out = join("\n", @lines);
 	$out =~ s/\s+$//;
 	return $out;
