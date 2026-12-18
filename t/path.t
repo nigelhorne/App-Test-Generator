@@ -1742,8 +1742,11 @@ subtest 'Exporter::YAML::export - name prefix and the warning handler paths' => 
 		ok(-f 'plain.yml', 'path 1: an ordinary relative name is used as is');
 		$Y->export({ a => 1 }, ' spaced.yml');
 		ok(-f ' spaced.yml', 'path 2: a name starting with a space gets ./ and is written literally');
-		$Y->export({ a => 1 }, '>gt.yml');
-		ok(-f '>gt.yml' && !-e 'gt.yml', 'path 2: a name starting with > gets ./ and is not read as a mode');
+		SKIP: {
+			skip '> is not allowed in a file name on MSWin32', 1 if $^O eq 'MSWin32';
+			$Y->export({ a => 1 }, '>gt.yml');
+			ok(-f '>gt.yml' && !-e 'gt.yml', 'path 2: a name starting with > gets ./ and is not read as a mode');
+		}
 	});
 	my $abs = File::Spec->catfile($dir, 'abs.yml');
 	$Y->export({ a => 1 }, $abs);
