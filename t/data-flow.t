@@ -1592,6 +1592,9 @@ sub _toctou_child {
 	my ($path, $action) = @_;
 	my ($out, $err) = ('', '');
 	my @inc = map { ('-I', $_) } grep { !ref } @INC;
+	# CoverageGuidedFuzzer->new calls srand($seed), after which File::Temp
+	# repeats its names; MSWin32 refuses one still being deleted
+	srand();
 	run3([ $^X, @inc, '-e', $TOCTOU_CHILD, $path, $action, $BLOCK_SECONDS ], \undef, \$out, \$err);
 	my %r = (status => $?, stderr => $err);
 	$r{error} = $1 if $out =~ /^ERROR=(.*)$/m;
@@ -1782,6 +1785,9 @@ PERL
 
 	my ($out, $err) = ('', '');
 	my @inc = map { ('-I', File::Spec->rel2abs($_)) } grep { !ref } @INC;
+	# CoverageGuidedFuzzer->new calls srand($seed), after which File::Temp
+	# repeats its names; MSWin32 refuses one still being deleted
+	srand();
 	run3([ $^X, @inc, '-e', $child, $MUT_SOURCE ], \undef, \$out, \$err);
 	is($?, 0, 'the child exits normally') or diag($err);
 	my %result = $out =~ /^(\w+)=(\w+)$/mg;

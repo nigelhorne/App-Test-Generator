@@ -1461,7 +1461,8 @@ sub _rand_hash {
 	my $props = $spec->{properties} // {};
 	my %h;
 
-	for my $key (keys %{$props}) {
+	# sorted: rand() is drawn per key, so hash order would defeat the seed
+	for my $key (sort keys %{$props}) {
 		$h{$key} = $self->_generate_for_schema($props->{$key});
 	}
 
@@ -1871,7 +1872,7 @@ sub _mutate_hash {
 	my $properties = (ref($spec) eq 'HASH' && ref($spec->{properties}) eq 'HASH')
 		? $spec->{properties} : {};
 	my %copy = %{$h};
-	my @keys = keys %copy;
+	my @keys = sort keys %copy;
 
 	# Return unchanged if hash is empty
 	return \%copy unless @keys;

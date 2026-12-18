@@ -441,7 +441,10 @@ sub _globals_preserved {
 		is($at, $config{sentinel_error}, '$@ is unchanged');
 		is($topic, $config{sentinel_topic}, '$_ is unchanged');
 		is($errno, $config{sentinel_errno}, '$! is unchanged') unless $opt{errno_ok};
-		cmp_ok($remaining, '>', 0, 'the caller\'s alarm is still pending');
+		SKIP: {
+			skip 'alarm() on MSWin32 always returns 0, not the time left', 1 if $^O eq 'MSWin32';
+			cmp_ok($remaining, '>', 0, 'the caller\'s alarm is still pending');
+		}
 	};
 	return wantarray ? @result : $result[0];
 }
@@ -468,6 +471,9 @@ my $LIB_DIR = File::Spec->rel2abs(File::Spec->catdir((File::Spec->splitpath(File
 
 sub _run_perl {
 	my (@args) = @_;
+	# CoverageGuidedFuzzer->new calls srand($seed), after which File::Temp
+	# repeats its names; MSWin32 refuses one still being deleted
+	srand();
 	my ($stdout, $stderr, $status) = capture {
 		CORE::system($^X, "-I$LIB_DIR", @args);
 	};

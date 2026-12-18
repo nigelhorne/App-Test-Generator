@@ -2,6 +2,9 @@ Revision history for App-Test-Generator
 
 0.55
 	[Bug fixes]
+	- CoverageGuidedFuzzer: the same seed now gives the same inputs for
+	  a hashref schema with properties; values were drawn in hash order,
+	  which Perl randomises per process
 	- PodExampleExtractor no longer dies on perl < 5.38 when a verbatim
 	  line is indented by more than 65534 spaces (a regex quantifier
 	  built from the indentation was over the limit)
