@@ -1605,8 +1605,17 @@ sub _verbose {
 # Run a Perl script in a fresh interpreter, with the named modules made
 # unloadable by Test::Without::Module.  A fresh process is the only way to
 # test a missing module that this test process has already loaded.
+# PERL5OPT without Devel::Cover.  cover -test puts -MDevel::Cover there,
+# so every child perl has loaded it (and the JSON modules it uses) before
+# the child can hide them; a child that simulates a missing module must
+# run without it.
+sub _perl5opt_without_cover {
+	return join(' ', grep { !/^-M-?Devel::Cover\b/ } split(' ', $ENV{PERL5OPT} // ''));
+}
+
 sub _run_without {
 	my ($without, @argv) = @_;
+	local $ENV{PERL5OPT} = _perl5opt_without_cover();
 	my @hide = @{$without} ? ('-MTest::Without::Module=' . join(',', @{$without})) : ();
 	my ($out, $err, $exit) = capture { system($^X, "-I$LIB_DIR", @hide, @argv) };
 	_verbose("child without [@{$without}] exit=$exit\nstdout: $out\nstderr: $err");

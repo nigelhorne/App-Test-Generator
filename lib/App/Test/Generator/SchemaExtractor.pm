@@ -11311,7 +11311,8 @@ sub _requires_input_file
 		my $file = '(?:' . join('|', @files) . ')';
 		return 'needs an existing input file whose contents it parses'
 			if($body =~ /\b(?:PPI::Document->new|_ppi_document|_load_schema|_slurp|_read_file|read_file|slurp_file|LoadFile)\s*\(\s*\$$file\b/
-			   || $body =~ /\bopen\b\s*\(?[^;]*['"]<[^;]*\$$v\b/);
+			   || $body =~ /\bopen\b\s*\(?[^;]*['"]<[^;]*\$$v\b/
+			   || $body =~ /\bsysopen\b\s*\(?[^;]*\$$v\b[^;]*\bO_(?:RDONLY|RDWR)\b/);
 
 		my $tests_existence = ($body =~ /-[ef]\s+\$args\{\s*['"]?$p['"]?\s*\}/)
 			|| ($body =~ /-[ef]\s+\$$v\b/)

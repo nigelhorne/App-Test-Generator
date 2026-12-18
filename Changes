@@ -2,6 +2,11 @@ Revision history for App-Test-Generator
 
 0.55
 	[Bug fixes]
+	- SchemaExtractor treats sysopen with O_RDONLY or O_RDWR as reading
+	  the file, so a routine that parses its input that way gets "skip:"
+	- t/all-fuzz.t runs this distribution's own extract-schemas and
+	  fuzz-harness-generator with $^X when bin/ has them, instead of
+	  whatever copies are first on PATH
 	- CoverageGuidedFuzzer: the same seed now gives the same inputs for
 	  a hashref schema with properties; values were drawn in hash order,
 	  which Perl randomises per process

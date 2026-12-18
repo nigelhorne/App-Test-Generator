@@ -469,6 +469,14 @@ sub _temp_file {
 # --------------------------------------------------
 my $LIB_DIR = File::Spec->rel2abs(File::Spec->catdir((File::Spec->splitpath(File::Spec->rel2abs($0)))[0, 1], File::Spec->updir(), 'lib'));
 
+# PERL5OPT without Devel::Cover.  cover -test puts -MDevel::Cover there,
+# so every child perl has loaded it (and the JSON modules it uses) before
+# the child can hide them; a child that simulates a missing module must
+# run without it.
+sub _perl5opt_without_cover {
+	return join(' ', grep { !/^-M-?Devel::Cover\b/ } split(' ', $ENV{PERL5OPT} // ''));
+}
+
 sub _run_perl {
 	my (@args) = @_;
 	# CoverageGuidedFuzzer->new calls srand($seed), after which File::Temp
@@ -2568,6 +2576,7 @@ subtest 'CoverageGuidedFuzzer::new - warns once when Devel::Cover cannot be load
 		my $c = 'App::Test::Generator::CoverageGuidedFuzzer';
 		$c->new(schema => {}, target_sub => sub { 1 }) for 1 .. 3;
 	};
+	local $ENV{PERL5OPT} = _perl5opt_without_cover();
 	my (undef, $stderr, $status) = _run_perl('-e', $prog);
 	is($status, 0, 'the child ran');
 	my @warnings = $stderr =~ /(Devel::Cover not available; fuzzing without coverage guidance\.)/g;
@@ -2653,6 +2662,7 @@ subtest 'CoverageGuidedFuzzer::save_corpus - croaks when no JSON module is insta
 	my $dir = tempdir(CLEANUP => 1);
 	my $cwd = getcwd();
 	chdir $dir or die "chdir $dir: $!";
+	local $ENV{PERL5OPT} = _perl5opt_without_cover();
 	my ($stdout) = _run_perl('-e', $prog);
 	chdir $cwd or die "chdir $cwd: $!";
 	like($stdout, qr/^No JSON module available; install JSON or JSON::MaybeXS at /, 'the documented message');

@@ -6293,9 +6293,9 @@ subtest 'SchemaExtractor::_requires_input_file - parsed, or only tested for' => 
 	};
 	Readonly my $PARSES => 'needs an existing input file whose contents it parses|';
 
-	is($check->($_), $PARSES, "parses: $_") for ('open(my $fh, "<", $file);', q{open my $fh, '<', $file or die;}, 'my $path = $file; LoadFile($path);', 'my $f = $args{file}; read_file($f);', 'foreach my $one (@{$file}) { read_file($one); }');
+	is($check->($_), $PARSES, "parses: $_") for ('open(my $fh, "<", $file);', q{open my $fh, '<', $file or die;}, 'my $path = $file; LoadFile($path);', 'my $f = $args{file}; read_file($f);', 'foreach my $one (@{$file}) { read_file($one); }', 'sysopen(my $fh, $file, O_RDONLY | $O_NONBLOCK) or croak;', 'my $r = $args{file}; sysopen my $fh, $r, O_RDWR;');
 	is($check->($_), '|existing_file', "tests for: $_") for ('croak "no" unless -e $file;', 'return 0 unless(-f $args{file});');
-	is($check->($_), '|', "neither: $_") for ('open(my $fh, ">", $file);', 'return $file;', 'LoadFile($other);', 'LoadFile($files);', '');
+	is($check->($_), '|', "neither: $_") for ('open(my $fh, ">", $file);', 'sysopen(my $fh, $file, O_WRONLY | O_CREAT);', 'return $file;', 'LoadFile($other);', 'LoadFile($files);', '');
 	is(_extractor_sub('_requires_input_file', 'LoadFile($file)', 'undef'), undef, 'a schema with no input');
 	done_testing();
 };

@@ -1,0 +1,2025 @@
+{
+   "$schema" : "https://json.schemastore.org/sarif-2.1.0.json",
+   "runs" : [
+      {
+         "columnKind" : "unicodeCodePoints",
+         "invocations" : [
+            {
+               "executionSuccessful" : true,
+               "toolExecutionNotifications" : []
+            }
+         ],
+         "results" : [
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/benchmark-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 20,
+                                          "endLine" : 66,
+                                          "startColumn" : 19,
+                                          "startLine" : 66
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "file path opened from untrusted data"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/benchmark-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 28,
+                                          "endLine" : 89,
+                                          "startColumn" : 20,
+                                          "startLine" : 89
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/benchmark-generator"
+                        },
+                        "region" : {
+                           "endColumn" : 6,
+                           "endLine" : 89,
+                           "startColumn" : 2,
+                           "startLine" : 89
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Path traversal: user input '$outfile' controls the file path used by open()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "319aa36328a6720206a1f42c0868df4a",
+                  "primaryLocationLineHash" : "319aa36328a6720206a1f42c0868df4a:1"
+               },
+               "ruleId" : "perl/path-traversal",
+               "ruleIndex" : 5
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/extract-schemas"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 25,
+                                          "endLine" : 221,
+                                          "startColumn" : 24,
+                                          "startLine" : 221
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "passed as argument 1 to catfile()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/extract-schemas"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 48,
+                                          "endLine" : 286,
+                                          "startColumn" : 33,
+                                          "startLine" : 286
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 3,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "catfile() passes the value through"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/extract-schemas"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 32,
+                                          "endLine" : 286,
+                                          "startColumn" : 25,
+                                          "startLine" : 286
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 4,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "unlink() is a PathTraversal sink"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/extract-schemas"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 14,
+                                          "endLine" : 287,
+                                          "startColumn" : 10,
+                                          "startLine" : 287
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/extract-schemas"
+                        },
+                        "region" : {
+                           "endColumn" : 9,
+                           "endLine" : 287,
+                           "startColumn" : 3,
+                           "startLine" : 287
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Path traversal: user input '$extractor_opts' controls the file path used by unlink()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "545450f514548c4de152f2034c58b1db",
+                  "primaryLocationLineHash" : "545450f514548c4de152f2034c58b1db:1"
+               },
+               "ruleId" : "perl/path-traversal",
+               "ruleIndex" : 5
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 24,
+                                          "endLine" : 141,
+                                          "startColumn" : 23,
+                                          "startLine" : 141
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "file path opened from untrusted data"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 29,
+                                          "endLine" : 171,
+                                          "startColumn" : 21,
+                                          "startLine" : 171
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/fuzz-harness-generator"
+                        },
+                        "region" : {
+                           "endColumn" : 7,
+                           "endLine" : 171,
+                           "startColumn" : 3,
+                           "startLine" : 171
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Path traversal: user input '$outfile' controls the file path used by open()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "2f76f3e054b3f8c9900d3b71a03e5f45",
+                  "primaryLocationLineHash" : "2f76f3e054b3f8c9900d3b71a03e5f45:1"
+               },
+               "ruleId" : "perl/path-traversal",
+               "ruleIndex" : 5
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 24,
+                                          "endLine" : 141,
+                                          "startColumn" : 23,
+                                          "startLine" : 141
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "chmod() is a PathTraversal sink"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 23,
+                                          "endLine" : 175,
+                                          "startColumn" : 15,
+                                          "startLine" : 175
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/fuzz-harness-generator"
+                        },
+                        "region" : {
+                           "endColumn" : 8,
+                           "endLine" : 175,
+                           "startColumn" : 3,
+                           "startLine" : 175
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Path traversal: user input '$outfile' controls the file path used by chmod()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "e02918bc4767a1ec33a7a40a45bbe2df",
+                  "primaryLocationLineHash" : "e02918bc4767a1ec33a7a40a45bbe2df:1"
+               },
+               "ruleId" : "perl/path-traversal",
+               "ruleIndex" : 5
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 24,
+                                          "endLine" : 141,
+                                          "startColumn" : 23,
+                                          "startLine" : 141
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "chmod() is a PathTraversal sink"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 22,
+                                          "endLine" : 247,
+                                          "startColumn" : 14,
+                                          "startLine" : 247
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/fuzz-harness-generator"
+                        },
+                        "region" : {
+                           "endColumn" : 7,
+                           "endLine" : 247,
+                           "startColumn" : 2,
+                           "startLine" : 247
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Path traversal: user input '$outfile' controls the file path used by chmod()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "3d686c0833a15013b04abf1b1db49923",
+                  "primaryLocationLineHash" : "3d686c0833a15013b04abf1b1db49923:1"
+               },
+               "ruleId" : "perl/path-traversal",
+               "ruleIndex" : 5
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 26,
+                                          "endLine" : 147,
+                                          "startColumn" : 25,
+                                          "startLine" : 147
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "passed as argument 1 to _collect_corpus_files()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 57,
+                                          "endLine" : 165,
+                                          "startColumn" : 43,
+                                          "startLine" : 165
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 3,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "bound to parameter $path of _collect_corpus_files()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 11,
+                                          "endLine" : 357,
+                                          "startColumn" : 6,
+                                          "startLine" : 357
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 4,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "returned from _collect_corpus_files()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 18,
+                                          "endLine" : 360,
+                                          "startColumn" : 3,
+                                          "startLine" : 360
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 5,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "_collect_corpus_files() returns the tainted value"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 42,
+                                          "endLine" : 165,
+                                          "startColumn" : 21,
+                                          "startLine" : 165
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 6,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "passed as argument 1 to _generate_replay_tap()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 46,
+                                          "endLine" : 168,
+                                          "startColumn" : 33,
+                                          "startLine" : 168
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 7,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "bound to parameter @corpus_files of _generate_replay_tap()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 19,
+                                          "endLine" : 407,
+                                          "startColumn" : 6,
+                                          "startLine" : 407
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 8,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "assigned to $file"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 29,
+                                          "endLine" : 420,
+                                          "startColumn" : 16,
+                                          "startLine" : 420
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 9,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "file path opened from untrusted data"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 26,
+                                          "endLine" : 421,
+                                          "startColumn" : 21,
+                                          "startLine" : 421
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/fuzz-harness-generator"
+                        },
+                        "region" : {
+                           "endColumn" : 7,
+                           "endLine" : 421,
+                           "startColumn" : 3,
+                           "startLine" : 421
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Path traversal: user input '$replay_corpus' controls the file path used by open()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "14a96ec961d280558db02a32aeb8da9d",
+                  "primaryLocationLineHash" : "14a96ec961d280558db02a32aeb8da9d:1"
+               },
+               "ruleId" : "perl/path-traversal",
+               "ruleIndex" : 5
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 26,
+                                          "endLine" : 147,
+                                          "startColumn" : 25,
+                                          "startLine" : 147
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "passed as argument 1 to _collect_corpus_files()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 57,
+                                          "endLine" : 165,
+                                          "startColumn" : 43,
+                                          "startLine" : 165
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 3,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "bound to parameter $path of _collect_corpus_files()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 11,
+                                          "endLine" : 357,
+                                          "startColumn" : 6,
+                                          "startLine" : 357
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 4,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "returned from _collect_corpus_files()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 18,
+                                          "endLine" : 360,
+                                          "startColumn" : 3,
+                                          "startLine" : 360
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 5,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "_collect_corpus_files() returns the tainted value"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 42,
+                                          "endLine" : 165,
+                                          "startColumn" : 21,
+                                          "startLine" : 165
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 6,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "passed as argument 1 to _generate_replay_tap()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 46,
+                                          "endLine" : 168,
+                                          "startColumn" : 33,
+                                          "startLine" : 168
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 7,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "bound to parameter @corpus_files of _generate_replay_tap()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 19,
+                                          "endLine" : 407,
+                                          "startColumn" : 6,
+                                          "startLine" : 407
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 8,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "assigned to $file"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 29,
+                                          "endLine" : 420,
+                                          "startColumn" : 16,
+                                          "startLine" : 420
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 9,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "passed as argument 1 to _infer_module_from_schema()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 47,
+                                          "endLine" : 442,
+                                          "startColumn" : 42,
+                                          "startLine" : 442
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 10,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "bound to parameter $corpus_file of _infer_module_from_schema()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 18,
+                                          "endLine" : 576,
+                                          "startColumn" : 6,
+                                          "startLine" : 576
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 11,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "passed as argument 1 to splitpath()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 62,
+                                          "endLine" : 578,
+                                          "startColumn" : 50,
+                                          "startLine" : 578
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 12,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "splitpath() passes the value through"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 49,
+                                          "endLine" : 578,
+                                          "startColumn" : 40,
+                                          "startLine" : 578
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 13,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "passed as argument 1 to catdir()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 49,
+                                          "endLine" : 581,
+                                          "startColumn" : 38,
+                                          "startLine" : 581
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 14,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "catdir() passes the value through"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 37,
+                                          "endLine" : 581,
+                                          "startColumn" : 31,
+                                          "startLine" : 581
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 15,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "passed as argument 1 to catfile()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 52,
+                                          "endLine" : 584,
+                                          "startColumn" : 41,
+                                          "startLine" : 584
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 16,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "catfile() passes the value through"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 40,
+                                          "endLine" : 584,
+                                          "startColumn" : 33,
+                                          "startLine" : 584
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 17,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "file path opened from untrusted data"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 33,
+                                          "endLine" : 587,
+                                          "startColumn" : 21,
+                                          "startLine" : 587
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/fuzz-harness-generator"
+                        },
+                        "region" : {
+                           "endColumn" : 7,
+                           "endLine" : 587,
+                           "startColumn" : 3,
+                           "startLine" : 587
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Path traversal: user input '$replay_corpus' controls the file path used by open()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "b5b369abd8748d0070312e2727a274e7",
+                  "primaryLocationLineHash" : "b5b369abd8748d0070312e2727a274e7:1"
+               },
+               "ruleId" : "perl/path-traversal",
+               "ruleIndex" : 5
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/pod-example-tester"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 21,
+                                          "endLine" : 79,
+                                          "startColumn" : 20,
+                                          "startLine" : 79
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "file path opened from untrusted data"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/pod-example-tester"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 24,
+                                          "endLine" : 114,
+                                          "startColumn" : 19,
+                                          "startLine" : 114
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/pod-example-tester"
+                        },
+                        "region" : {
+                           "endColumn" : 5,
+                           "endLine" : 114,
+                           "startColumn" : 1,
+                           "startLine" : 114
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Path traversal: user input '$opts' controls the file path used by open()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "65233927e0cb74f0804dd092a9590fb5",
+                  "primaryLocationLineHash" : "65233927e0cb74f0804dd092a9590fb5:1"
+               },
+               "ruleId" : "perl/path-traversal",
+               "ruleIndex" : 5
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/pod-example-tester"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 23,
+                                          "endLine" : 85,
+                                          "startColumn" : 18,
+                                          "startLine" : 85
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "passed as argument 1 to _detect_package()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/pod-example-tester"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 42,
+                                          "endLine" : 89,
+                                          "startColumn" : 31,
+                                          "startLine" : 89
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 3,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "bound to parameter $file of _detect_package()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/pod-example-tester"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 11,
+                                          "endLine" : 270,
+                                          "startColumn" : 6,
+                                          "startLine" : 270
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 4,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "file path opened from untrusted data"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/pod-example-tester"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 25,
+                                          "endLine" : 271,
+                                          "startColumn" : 20,
+                                          "startLine" : 271
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/pod-example-tester"
+                        },
+                        "region" : {
+                           "endColumn" : 6,
+                           "endLine" : 271,
+                           "startColumn" : 2,
+                           "startLine" : 271
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Path traversal: user input 'command line arguments @ARGV' controls the file path used by open()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "54ad7daaec045ae308e9cf5a2db0c91b",
+                  "primaryLocationLineHash" : "54ad7daaec045ae308e9cf5a2db0c91b:1"
+               },
+               "ruleId" : "perl/path-traversal",
+               "ruleIndex" : 5
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/test-generator-mutate"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 25,
+                                          "endLine" : 531,
+                                          "startColumn" : 24,
+                                          "startLine" : 531
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "file path opened from untrusted data"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/test-generator-mutate"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 26,
+                                          "endLine" : 784,
+                                          "startColumn" : 22,
+                                          "startLine" : 784
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/test-generator-mutate"
+                        },
+                        "region" : {
+                           "endColumn" : 8,
+                           "endLine" : 784,
+                           "startColumn" : 4,
+                           "startLine" : 784
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Path traversal: user input '$opt' controls the file path used by open()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "a8337623705e897fa22f71d9ba2da6f5",
+                  "primaryLocationLineHash" : "a8337623705e897fa22f71d9ba2da6f5:1"
+               },
+               "ruleId" : "perl/path-traversal",
+               "ruleIndex" : 5
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/test-generator-mutate"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 25,
+                                          "endLine" : 531,
+                                          "startColumn" : 24,
+                                          "startLine" : 531
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "file path opened from untrusted data"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/test-generator-mutate"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 24,
+                                          "endLine" : 821,
+                                          "startColumn" : 20,
+                                          "startLine" : 821
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/test-generator-mutate"
+                        },
+                        "region" : {
+                           "endColumn" : 6,
+                           "endLine" : 821,
+                           "startColumn" : 2,
+                           "startLine" : 821
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Path traversal: user input '$opt' controls the file path used by open()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "e8e98042e566858c3b44011f94153e39",
+                  "primaryLocationLineHash" : "e8e98042e566858c3b44011f94153e39:1"
+               },
+               "ruleId" : "perl/path-traversal",
+               "ruleIndex" : 5
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/benchmark-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 18,
+                                          "endLine" : 79,
+                                          "startColumn" : 13,
+                                          "startLine" : 79
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "LoadFile() is a UnsafeDeserialization sink"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/benchmark-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 30,
+                                          "endLine" : 83,
+                                          "startColumn" : 23,
+                                          "startLine" : 83
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/benchmark-generator"
+                        },
+                        "region" : {
+                           "endColumn" : 22,
+                           "endLine" : 83,
+                           "startColumn" : 14,
+                           "startLine" : 83
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Unsafe deserialization: user input 'command line arguments @ARGV' is deserialized by LoadFile()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "de2f5ef174ad67b0fdf4b25f899aaee7",
+                  "primaryLocationLineHash" : "de2f5ef174ad67b0fdf4b25f899aaee7:1"
+               },
+               "ruleId" : "perl/unsafe-deserialization",
+               "ruleIndex" : 8
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 24,
+                                          "endLine" : 139,
+                                          "startColumn" : 23,
+                                          "startLine" : 139
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "LoadFile() is a UnsafeDeserialization sink"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 38,
+                                          "endLine" : 191,
+                                          "startColumn" : 31,
+                                          "startLine" : 191
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/fuzz-harness-generator"
+                        },
+                        "region" : {
+                           "endColumn" : 30,
+                           "endLine" : 191,
+                           "startColumn" : 22,
+                           "startLine" : 191
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Unsafe deserialization: user input '$infile' is deserialized by LoadFile()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "621983162ed412c8500660f08700e805",
+                  "primaryLocationLineHash" : "621983162ed412c8500660f08700e805:1"
+               },
+               "ruleId" : "perl/unsafe-deserialization",
+               "ruleIndex" : 8
+            },
+            {
+               "codeFlows" : [
+                  {
+                     "threadFlows" : [
+                        {
+                           "locations" : [
+                              {
+                                 "executionOrder" : 1,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "command line arguments @ARGV"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 18,
+                                          "endLine" : 203,
+                                          "startColumn" : 13,
+                                          "startLine" : 203
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 2,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "passed as argument 1 to _generate_harness()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 27,
+                                          "endLine" : 221,
+                                          "startColumn" : 20,
+                                          "startLine" : 221
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 3,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "bound to parameter $infile of _generate_harness()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 13,
+                                          "endLine" : 277,
+                                          "startColumn" : 6,
+                                          "startLine" : 277
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 4,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "passed as argument 1 to _report_mutation_feedback()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 36,
+                                          "endLine" : 280,
+                                          "startColumn" : 29,
+                                          "startLine" : 280
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 5,
+                                 "importance" : "important",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "bound to parameter $infile of _report_mutation_feedback()"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 13,
+                                          "endLine" : 303,
+                                          "startColumn" : 6,
+                                          "startLine" : 303
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              },
+                              {
+                                 "executionOrder" : 6,
+                                 "importance" : "essential",
+                                 "location" : {
+                                    "message" : {
+                                       "text" : "LoadFile() is a UnsafeDeserialization sink"
+                                    },
+                                    "physicalLocation" : {
+                                       "artifactLocation" : {
+                                          "uri" : "bin/fuzz-harness-generator"
+                                       },
+                                       "region" : {
+                                          "endColumn" : 31,
+                                          "endLine" : 305,
+                                          "startColumn" : 24,
+                                          "startLine" : 305
+                                       }
+                                    }
+                                 },
+                                 "nestingLevel" : 0
+                              }
+                           ]
+                        }
+                     ]
+                  }
+               ],
+               "level" : "error",
+               "locations" : [
+                  {
+                     "physicalLocation" : {
+                        "artifactLocation" : {
+                           "uri" : "bin/fuzz-harness-generator"
+                        },
+                        "region" : {
+                           "endColumn" : 23,
+                           "endLine" : 305,
+                           "startColumn" : 15,
+                           "startLine" : 305
+                        }
+                     }
+                  }
+               ],
+               "message" : {
+                  "text" : "Unsafe deserialization: user input 'command line arguments @ARGV' is deserialized by LoadFile()"
+               },
+               "partialFingerprints" : {
+                  "codeql4perl/v1" : "11b502fc94ed279d887eb6b0d05d82c3",
+                  "primaryLocationLineHash" : "11b502fc94ed279d887eb6b0d05d82c3:1"
+               },
+               "ruleId" : "perl/unsafe-deserialization",
+               "ruleIndex" : 8
+            }
+         ],
+         "tool" : {
+            "driver" : {
+               "informationUri" : "https://codeql.github.com/",
+               "name" : "CodeQL4Perl",
+               "rules" : [
+                  {
+                     "defaultConfiguration" : {
+                        "level" : "error"
+                     },
+                     "fullDescription" : {
+                        "text" : "Untrusted input is evaluated as Perl code (string eval, do or require of a variable)."
+                     },
+                     "help" : {
+                        "markdown" : "**Code injection**\n\nUntrusted input is evaluated as Perl code (string eval, do or require of a variable).\n",
+                        "text" : "Code injection\n\nUntrusted input is evaluated as Perl code (string eval, do or require of a variable).\n"
+                     },
+                     "id" : "perl/code-injection",
+                     "name" : "Code injection",
+                     "properties" : {
+                        "precision" : "high",
+                        "security-severity" : "8.0",
+                        "tags" : [
+                           "security",
+                           "external/cwe/cwe-95"
+                        ]
+                     },
+                     "relationships" : [],
+                     "shortDescription" : {
+                        "text" : "Code injection"
+                     }
+                  },
+                  {
+                     "defaultConfiguration" : {
+                        "level" : "error"
+                     },
+                     "fullDescription" : {
+                        "text" : "Untrusted input reaches a shell command, letting an attacker run arbitrary commands."
+                     },
+                     "help" : {
+                        "markdown" : "**Shell command injection**\n\nUntrusted input reaches a shell command, letting an attacker run arbitrary commands.\n",
+                        "text" : "Shell command injection\n\nUntrusted input reaches a shell command, letting an attacker run arbitrary commands.\n"
+                     },
+                     "id" : "perl/command-injection",
+                     "name" : "Shell command injection",
+                     "properties" : {
+                        "precision" : "high",
+                        "security-severity" : "8.0",
+                        "tags" : [
+                           "security",
+                           "external/cwe/cwe-78"
+                        ]
+                     },
+                     "relationships" : [],
+                     "shortDescription" : {
+                        "text" : "Shell command injection"
+                     }
+                  },
+                  {
+                     "defaultConfiguration" : {
+                        "level" : "error"
+                     },
+                     "fullDescription" : {
+                        "text" : "Untrusted input is used as a printf/sprintf format string."
+                     },
+                     "help" : {
+                        "markdown" : "**Format string**\n\nUntrusted input is used as a printf/sprintf format string.\n",
+                        "text" : "Format string\n\nUntrusted input is used as a printf/sprintf format string.\n"
+                     },
+                     "id" : "perl/format-string",
+                     "name" : "Format string",
+                     "properties" : {
+                        "precision" : "medium",
+                        "security-severity" : "8.0",
+                        "tags" : [
+                           "security",
+                           "external/cwe/cwe-134"
+                        ]
+                     },
+                     "relationships" : [],
+                     "shortDescription" : {
+                        "text" : "Format string"
+                     }
+                  },
+                  {
+                     "defaultConfiguration" : {
+                        "level" : "error"
+                     },
+                     "fullDescription" : {
+                        "text" : "A password, secret, key or token is assigned a literal value."
+                     },
+                     "help" : {
+                        "markdown" : "**Hard-coded credentials**\n\nA password, secret, key or token is assigned a literal value.\n",
+                        "text" : "Hard-coded credentials\n\nA password, secret, key or token is assigned a literal value.\n"
+                     },
+                     "id" : "perl/hardcoded-credentials",
+                     "name" : "Hard coded credentials",
+                     "properties" : {
+                        "precision" : "medium",
+                        "security-severity" : "8.0",
+                        "tags" : [
+                           "security",
+                           "external/cwe/cwe-798"
+                        ]
+                     },
+                     "relationships" : [],
+                     "shortDescription" : {
+                        "text" : "Hard-coded credentials"
+                     }
+                  },
+                  {
+                     "defaultConfiguration" : {
+                        "level" : "warning"
+                     },
+                     "fullDescription" : {
+                        "text" : "A value that looks like a token, password, salt or key is generated with Perl's rand(), which is not cryptographically secure."
+                     },
+                     "help" : {
+                        "markdown" : "**Insecure randomness**\n\nA value that looks like a token, password, salt or key is generated with Perl's rand(), which is not cryptographically secure.\n",
+                        "text" : "Insecure randomness\n\nA value that looks like a token, password, salt or key is generated with Perl's rand(), which is not cryptographically secure.\n"
+                     },
+                     "id" : "perl/insecure-randomness",
+                     "name" : "Insecure randomness",
+                     "properties" : {
+                        "precision" : "high",
+                        "security-severity" : "5.5",
+                        "tags" : [
+                           "security",
+                           "external/cwe/cwe-338"
+                        ]
+                     },
+                     "relationships" : [],
+                     "shortDescription" : {
+                        "text" : "Insecure randomness"
+                     }
+                  },
+                  {
+                     "defaultConfiguration" : {
+                        "level" : "error"
+                     },
+                     "fullDescription" : {
+                        "text" : "Untrusted input controls a filesystem path, allowing access to files outside the intended directory."
+                     },
+                     "help" : {
+                        "markdown" : "**Path traversal**\n\nUntrusted input controls a filesystem path, allowing access to files outside the intended directory.\n",
+                        "text" : "Path traversal\n\nUntrusted input controls a filesystem path, allowing access to files outside the intended directory.\n"
+                     },
+                     "id" : "perl/path-traversal",
+                     "name" : "Path traversal",
+                     "properties" : {
+                        "precision" : "medium",
+                        "security-severity" : "8.0",
+                        "tags" : [
+                           "security",
+                           "external/cwe/cwe-22"
+                        ]
+                     },
+                     "relationships" : [],
+                     "shortDescription" : {
+                        "text" : "Path traversal"
+                     }
+                  },
+                  {
+                     "defaultConfiguration" : {
+                        "level" : "warning"
+                     },
+                     "fullDescription" : {
+                        "text" : "Untrusted input becomes part of a compiled regular expression, allowing pattern injection or catastrophic backtracking."
+                     },
+                     "help" : {
+                        "markdown" : "**Regular expression injection**\n\nUntrusted input becomes part of a compiled regular expression, allowing pattern injection or catastrophic backtracking.\n",
+                        "text" : "Regular expression injection\n\nUntrusted input becomes part of a compiled regular expression, allowing pattern injection or catastrophic backtracking.\n"
+                     },
+                     "id" : "perl/regex-injection",
+                     "name" : "Regular expression injection",
+                     "properties" : {
+                        "precision" : "medium",
+                        "security-severity" : "5.5",
+                        "tags" : [
+                           "security",
+                           "external/cwe/cwe-1333",
+                           "external/cwe/cwe-730"
+                        ]
+                     },
+                     "relationships" : [],
+                     "shortDescription" : {
+                        "text" : "Regular expression injection"
+                     }
+                  },
+                  {
+                     "defaultConfiguration" : {
+                        "level" : "error"
+                     },
+                     "fullDescription" : {
+                        "text" : "Untrusted input is interpolated into a SQL statement."
+                     },
+                     "help" : {
+                        "markdown" : "**SQL injection**\n\nUntrusted input is interpolated into a SQL statement.\n",
+                        "text" : "SQL injection\n\nUntrusted input is interpolated into a SQL statement.\n"
+                     },
+                     "id" : "perl/sql-injection",
+                     "name" : "SQL injection",
+                     "properties" : {
+                        "precision" : "high",
+                        "security-severity" : "8.0",
+                        "tags" : [
+                           "security",
+                           "external/cwe/cwe-89"
+                        ]
+                     },
+                     "relationships" : [],
+                     "shortDescription" : {
+                        "text" : "SQL injection"
+                     }
+                  },
+                  {
+                     "defaultConfiguration" : {
+                        "level" : "error"
+                     },
+                     "fullDescription" : {
+                        "text" : "Untrusted input is deserialized, which can instantiate arbitrary objects and run their destructors."
+                     },
+                     "help" : {
+                        "markdown" : "**Unsafe deserialization**\n\nUntrusted input is deserialized, which can instantiate arbitrary objects and run their destructors.\n",
+                        "text" : "Unsafe deserialization\n\nUntrusted input is deserialized, which can instantiate arbitrary objects and run their destructors.\n"
+                     },
+                     "id" : "perl/unsafe-deserialization",
+                     "name" : "Unsafe deserialization",
+                     "properties" : {
+                        "precision" : "high",
+                        "security-severity" : "8.0",
+                        "tags" : [
+                           "security",
+                           "external/cwe/cwe-502"
+                        ]
+                     },
+                     "relationships" : [],
+                     "shortDescription" : {
+                        "text" : "Unsafe deserialization"
+                     }
+                  },
+                  {
+                     "defaultConfiguration" : {
+                        "level" : "warning"
+                     },
+                     "fullDescription" : {
+                        "text" : "chmod() gives a file world-writable or world-readable permissions."
+                     },
+                     "help" : {
+                        "markdown" : "**World-writable file**\n\nchmod() gives a file world-writable or world-readable permissions.\n",
+                        "text" : "World-writable file\n\nchmod() gives a file world-writable or world-readable permissions.\n"
+                     },
+                     "id" : "perl/world-writable-file",
+                     "name" : "World writable file",
+                     "properties" : {
+                        "precision" : "high",
+                        "security-severity" : "5.5",
+                        "tags" : [
+                           "security",
+                           "external/cwe/cwe-732"
+                        ]
+                     },
+                     "relationships" : [],
+                     "shortDescription" : {
+                        "text" : "World-writable file"
+                     }
+                  }
+               ],
+               "semanticVersion" : "1.0.0",
+               "version" : "1.0.0"
+            }
+         }
+      }
+   ],
+   "version" : "2.1.0"
+}
+
