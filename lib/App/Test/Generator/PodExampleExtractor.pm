@@ -412,6 +412,8 @@ sub _dedent {
 	my @lines = split /\n/, $text;
 	my @non_empty = grep { /\S/ } @lines;
 	return '' unless @non_empty;
+	# TODO: Unreachable code detected during path analysis. Investigate for removal.
+	# /^([ \t]*)/ matches every string (the class may match nothing), so ": 0" is never taken
 	my ($min) = sort { $a <=> $b }
 	            map  { /^([ \t]*)/ ? length($1) : 0 } @non_empty;
 	# substr, not s/^[ \t]{0,$min}//: perl < 5.38 refuses a quantifier

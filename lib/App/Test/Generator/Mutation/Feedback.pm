@@ -435,7 +435,6 @@ sub apply_to_schema {
 	}
 
 	my @applied;
-	my %already;
 	foreach my $proposal (@{ $self->proposals }) {
 		next unless $proposal->{kind} eq 'constraint';
 
@@ -448,7 +447,6 @@ sub apply_to_schema {
 		foreach my $constraint (sort keys %{ $proposal->{constraint} }) {
 			my $value = $proposal->{constraint}{$constraint};
 			next if exists($spec->{$constraint}) && defined($spec->{$constraint});
-			next if $already{"$field\0$constraint"}++;
 
 			$spec->{$constraint} = $value;
 			$spec->{_constraint_source} = {
