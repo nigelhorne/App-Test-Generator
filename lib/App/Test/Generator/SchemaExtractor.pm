@@ -1010,7 +1010,11 @@ also refused.
         include_private      => { type => 'boolean', optional => 1 },
         max_parameters       => { type => 'integer', optional => 1, min => 0 },
         confidence_threshold => { type => 'number',  optional => 1, min => 0, max => 1 },
-        strict_pod           => { type => 'string',  optional => 1 },
+        strict_pod           => {
+            type     => 'string',
+            optional => 1,
+            memberof => [ '0', '1', '2', 'off', 'none', 'warn', 'warning', 'fatal', 'die', 'error' ],
+        },
         allow_signature_exec => { type => 'boolean', optional => 1 },
     }
 
