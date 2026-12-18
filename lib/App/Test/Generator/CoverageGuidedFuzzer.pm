@@ -888,7 +888,8 @@ Entries without branch data (loaded from a previous run, or kept by
 random sampling when Devel::Cover is unavailable) are deduplicated by
 input fingerprint and retained in full.  They cannot be evaluated for
 coverage contribution without re-running them.  Bug-triggering inputs
-are always kept regardless of coverage contribution.
+are always kept regardless of coverage contribution, and are added when
+the corpus does not hold them, so C<after> can be larger than C<before>.
 
 The fingerprint is the input's canonical JSON text.  Without a JSON
 module it is the input written by L<Data::Dumper> with sorted keys, so
@@ -2396,13 +2397,18 @@ The state of a fuzzer is the state of its corpus.
   |                     |-----------------------------------------+
   |                     |  action: write a file with no entries   |
   |                     |<----------------------------------------+
+  |                     |
+  |                     |  load_corpus(path)  [file has no entries]
+  |                     |-----------------------------------------+
+  |                     |  action: nothing is added               |
+  |                     |<----------------------------------------+
   +---------------------+
         |
         | run()
         |   action: add 5 random inputs, call target_sub
         |           'iterations' times, keep interesting inputs,
         |           record bugs, return the report
-        | load_corpus(path)
+        | load_corpus(path)  [file has entries]
         |   action: add the inputs from the file (no branch data)
         v
   +---------------------+  run()
@@ -2425,9 +2431,11 @@ The state of a fuzzer is the state of its corpus.
         |            | run()  or  load_corpus(path)
         |            | action: as above
         | minimize_corpus()
-        | action: replace the corpus with a new, smaller list;
-        |         keep every covered branch and every bug input;
-        |         return before / after / branches
+        | action: replace the corpus with a new list: the
+        |         entries that keep every covered branch, plus
+        |         every bug input it lacked (so the list can be
+        |         bigger than before); return before / after /
+        |         branches
         v            |
   +---------------------+  minimize_corpus()
   |                     |-----------------------------------------+

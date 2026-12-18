@@ -1138,7 +1138,9 @@ subtest 'T19: save_corpus failing mid-flight - what is rolled back at each point
 	SKIP: {
 		skip 'needs BSD::Resource RLIMIT_FSIZE', 4
 			if $^O eq 'MSWin32' || !eval { require BSD::Resource; BSD::Resource::RLIMIT_FSIZE(); 1 };
+		# Re-read: save_corpus writes hash keys in Perl's random order
 		_holding('old')->save_corpus($path);
+		my $before_c = _bytes($path);
 		my $script = _temp_pm(<<'END_CHILD');
 use strict;
 use warnings;
@@ -1159,7 +1161,7 @@ END_CHILD
 		});
 		like($out, $config{refused_write}, 'c: the write fails and save_corpus croaks');
 		ok(-e $path, 'c: the file is still there');
-		ok(_bytes($path) eq $old, 'c: rolled back: the old file is whole, not a truncated stump');
+		ok(_bytes($path) eq $before_c, 'c: rolled back: the old file is whole, not a truncated stump');
 		is($err, '', 'c: no "unable to close filehandle" warning');
 	}
 
