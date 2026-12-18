@@ -311,11 +311,13 @@ sub new {
 		croak "mutation_results '$results' does not exist"
 			unless -f $results || $!{EACCES};
 
+		# TODO: Data Flow Anomaly - TOCTOU: checked with -f above, opened by name here; a FIFO swapped in between blocks this open
 		open(my $fh, '<', $results)
 			or croak "Cannot read mutation_results '$results': $!";
 		my $raw = do { local $/; <$fh> };
 		close($fh);
 
+		# TODO: Data Flow Anomaly - $@ is not localised, so a successful new() clears the caller's $@ (t/data-flow.t DF74)
 		$results = eval { decode_json($raw) };
 		croak "mutation_results '$args{mutation_results}' is not valid JSON: $@"
 			if $@;
@@ -340,6 +342,7 @@ sub survivors {
 
 	my %seen;
 	my @survivors = grep {
+		# TODO: Data Flow Anomaly - D~: $status is assigned and never read; the comparison alone is needed
 		(my $status = $_->{status} // 'Survived') eq 'Survived'
 			&& !$seen{ $_->{file} // '' }{ $_->{id} // '' }++
 	} @{ $self->{results}{survived} || [] };

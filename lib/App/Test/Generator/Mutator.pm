@@ -572,6 +572,7 @@ sub apply_mutant {
 
 	$mutant->transform->($doc);
 
+	# TODO: Data Flow Anomaly - the result of save is discarded: a read-only workspace copy stays unmutated and no error is raised (t/data-flow.t DF64)
 	$doc->save($target);
 }
 
@@ -1129,6 +1130,7 @@ sub _ppi_document {
 	close($fh);
 
 	return unless defined $source;
+	# TODO: Data Flow Anomaly - PPI::Document->new clears $@ and $@ is not localised here, so every caller that parses clears its caller's $@ (t/data-flow.t DF74)
 	return PPI::Document->new(\$source, filename => $path);
 }
 

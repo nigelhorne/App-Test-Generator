@@ -187,10 +187,13 @@ sub _slurp {
 
 	# A device or FIFO would block or never reach end of file
 	croak "Cannot read $file: not a plain file" if -e $file && !-f _;
+	# TODO: Data Flow Anomaly - TOCTOU: checked with -e/-f above, opened by name here; a FIFO swapped in between blocks this open
 	open my $fh, '<', $file or croak "Cannot read $file: $!";
 
 	# Localise $/ to undef to slurp entire file in one read
 	local $/;
+
+	# TODO: Data Flow Anomaly - O~: $fh is never closed explicitly; it is released only when the sub returns
 	return <$fh>;
 }
 

@@ -435,6 +435,7 @@ sub _ppi_document {
 	close($fh);
 
 	return unless defined $source;
+	# TODO: Data Flow Anomaly - PPI::Document->new clears $@ and $@ is not localised here, so every caller that parses clears its caller's $@ (t/data-flow.t DF74)
 	return PPI::Document->new(\$source, filename => $path);
 }
 

@@ -303,6 +303,7 @@ sub new {
 	srand($self->{seed});
 
 	# Probe for Devel::Cover availability once at construction time
+	# TODO: Data Flow Anomaly - $@ is not localised, so new() clears the caller's $@ (t/data-flow.t DF74)
 	$self->{_cover_available} = eval { require Devel::Cover; 1 } ? 1 : 0;
 
 	# Warn once per process if coverage guidance is unavailable
@@ -608,6 +609,7 @@ sub save_corpus {
 		bugs   => $self->{bugs},
 	});
 
+	# TODO: Data Flow Anomaly - no flock and an in-place truncate: a concurrent load_corpus can read an empty or half-written file, and a writer holding LOCK_EX is ignored (t/data-flow.t DF71)
 	open my $fh, '>:raw', $path
 		or croak "Cannot write corpus to $path: $!";
 
@@ -723,6 +725,7 @@ sub load_corpus {
 	croak "Cannot read corpus from $path: not a plain file"
 		if defined($mode) && !S_ISREG($mode);
 
+	# TODO: Data Flow Anomaly - TOCTOU: the path is checked by stat above but opened by name here; a FIFO swapped in between makes this open block forever (t/data-flow.t DF69)
 	open my $fh, '<:raw', $path
 		or croak "Cannot read corpus from $path: $!";
 
@@ -896,6 +899,7 @@ sub _fingerprint {
 		my $mod = eval { _load_json_module() };
 		$encoder = ($mod && eval { $mod->new->canonical(1) }) || _dumper_encoder();
 	}
+	# TODO: Data Flow Anomaly - $@ is not localised, so minimize_corpus clears the caller's $@ (t/data-flow.t DF74)
 	return eval { $encoder->encode($val) } // "$val";
 }
 

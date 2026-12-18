@@ -73,6 +73,7 @@ on 'test' => sub {
 	requires 'Test::Memory::Cycle';
 	requires 'Test::Mockingbird', '0.10';
 	requires 'Test::Needs';
+	requires 'Test::Permissions';
 	requires 'Test::Which';
 	requires 'Test::Without::Module';
 };

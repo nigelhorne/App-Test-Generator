@@ -1395,6 +1395,7 @@ sub extract_all {
 		# documented store has a hash.  A hashref option that merely
 		# describes what some entries mean (resolve_values' cache) is not
 		# this: arbitrary keys are legal there, so it is still fuzzed.
+		# TODO: Data Flow Anomaly - D~: $pod is assigned and never read; only the match result is used
 		if((my $pod = $method->{pod} // '') =~ /(?:HASHREF|hashref)\s+of\s*\{|(?:HASHREF|hashref)[^\n]*\bmodel store\b/i) {
 			$schema->{skip} //= $NEEDS_SHAPED_HASH;
 		}
@@ -1414,6 +1415,7 @@ sub extract_all {
 		# live server, not a value a fixture can carry: there is no database
 		# here to connect to, and the routine croaks when it cannot.
 		# DataSource::mariadb_tables documents exactly that settings hash.
+		# TODO: Data Flow Anomaly - D~: $pod is assigned and never read; only the match result is used
 		if((my $pod = $method->{pod} // '') =~ /HASHREF[^\n]*\{[^}]*\bdatabase\b[^}]*\b(?:username|password)\b/i) {
 			$schema->{skip} //= 'needs a live database connection, which a fuzzer cannot provide';
 		}
@@ -3398,6 +3400,7 @@ sub _extract_pv_schema {
 		}
 		if(!defined($list)) {
 			my $next = $call->next_sibling();
+			# TODO: Data Flow Anomaly - D~: $arglist is assigned and never read
 			my ($arglist, $schema_text) = $self->_parse_pv_call($next);
 
 			if($schema_text && $schema_text !~ $UNSAFE_KEYWORD_RE) {
@@ -3540,6 +3543,7 @@ sub _extract_moosex_params_schema
 		}
 		if(!defined($list)) {
 			my $next = $call->next_sibling();
+			# TODO: Data Flow Anomaly - D~: $arglist is assigned and never read
 			my ($arglist, $schema_text) = $self->_parse_pv_call($next);
 
 			if($schema_text && $schema_text !~ $UNSAFE_KEYWORD_RE) {
@@ -5127,6 +5131,7 @@ sub _apply_pod_input_table {
 		# groups several names on one row.  Expand each name into its own
 		# row, keeping any parenthesised shape as its specification.
 		} elsif($line =~ /^(\s{0,8})(.+?)\s*:\s*(required|optional)\b\s*$/i) {
+			# TODO: Data Flow Anomaly - D~: $indent is assigned and never read
 			my ($indent, $names, $opt) = ($1, $2, lc($3));
 			my @expanded;
 			my $ok = 1;
@@ -11162,6 +11167,7 @@ sub _serialize_parameter_for_yaml {
 			$cleaned{matches} = $body if defined($body);
 		} elsif(!ref($pattern)) {
 			(my $body = $pattern) =~ s{^/(.+)/$}{$1}s;
+			# TODO: Data Flow Anomaly - D~: $compiled is never read, and the eval clears the caller's $@ because $@ is not localised
 			my $compiled = eval { qr/$body/ };
 			if($@) {
 				$self->_log("  invalid matches pattern '$pattern': $@");
@@ -13724,6 +13730,7 @@ sub _ppi_document {
 	close($fh);
 
 	return unless defined $source;
+	# TODO: Data Flow Anomaly - PPI::Document->new clears $@ and $@ is not localised here, so every caller that parses clears its caller's $@ (t/data-flow.t DF74)
 	return PPI::Document->new(\$source, filename => $path);
 }
 
