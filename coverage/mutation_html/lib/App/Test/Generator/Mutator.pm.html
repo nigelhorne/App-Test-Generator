@@ -332,6 +332,18 @@ Approximate LCSAJ segments: 63<br>
 	</p>
     </div>
 
+    <div class="legend">
+        <h3>Duplication Legend (CPD) &mdash; <a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" target="_blank">View full CPD report &#128269;</a></h3>
+        <p>
+        <span class="cpd-dot">&#9670;</span>
+        <b>Duplicate block</b> &mdash; this line is part of a code block duplicated elsewhere.
+        Hover to see the matching location.
+        </p>
+        <p>
+        Multiple diamonds on a line mean the block is duplicated in more than one other place.
+        </p>
+    </div>
+
 		<div class="legend">
 			<h3>Mutant Testing Legend</h3>
 			<span class="legend-box survived-1"></span> Survived (tests missed this)
@@ -377,7 +389,7 @@ Approximate LCSAJ segments: 63<br>
 </span><span class="">   36: Readonly my $ERR_WORKSPACE_NOT_SET =&gt; &#39;Workspace not prepared -- call prepare_workspace first&#39;;
 </span><span class="">   37: Readonly my $ERR_RELATIVE_NOT_SET  =&gt; &#39;Relative path not set -- call prepare_workspace first&#39;;
 </span><span class="">   38: 
-</span><span class="">   39: our $VERSION = &#39;0.54&#39;;
+</span><span class="">   39: our $VERSION = &#39;0.55&#39;;
 </span><span class="">   40: 
 </span><span class="">   41: =encoding utf8
 </span><span class="">   42: 
@@ -387,7 +399,7 @@ Approximate LCSAJ segments: 63<br>
 </span><span class="">   46: 
 </span><span class="">   47: =head1 VERSION
 </span><span class="">   48: 
-</span><span class="">   49: Version 0.54
+</span><span class="">   49: Version 0.55
 </span><span class="">   50: 
 </span><span class="">   51: =head1 SYNOPSIS
 </span><span class="">   52: 
@@ -1485,20 +1497,20 @@ Approximate LCSAJ segments: 63<br>
 </span><span class=""> 1144: #             the file is read here and passed by
 </span><span class=""> 1145: #             reference.
 </span><span class=""> 1146: # --------------------------------------------------
-</span><span class=""> 1147: sub _ppi_document {
-</span><span class=""> 1148: 	my ($path) = @_;
-</span><span class=""> 1149: 
-</span><span class=""> 1150: 	no autodie qw(open close);
-</span><span class=""> 1151: 	open(my $fh, &#39;&lt;:raw&#39;, $path) or return;
-</span><span class=""> 1152: 	my $source = do { local $/; &lt;$fh&gt; };
-</span><span class=""> 1153: 	close($fh);
-</span><span class=""> 1154: 
-</span><span class=""> 1155: 	return unless defined $source;
-</span><span class=""> 1156: 	# PPI::Document-&gt;new clears $@
-</span><span class=""> 1157: 	local $@;
-</span><span class=""> 1158: 	return PPI::Document-&gt;new(\$source, filename =&gt; $path);
-</span><span class=""> 1159: }
-</span><span class=""> 1160: 
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1147: sub _ppi_document {
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1148: 	my ($path) = @_;
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1149: 
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1150: 	no autodie qw(open close);
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1151: 	open(my $fh, &#39;&lt;:raw&#39;, $path) or return;
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1152: 	my $source = do { local $/; &lt;$fh&gt; };
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1153: 	close($fh);
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1154: 
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1155: 	return unless defined $source;
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1156: 	# PPI::Document-&gt;new clears $@
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1157: 	local $@;
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1158: 	return PPI::Document-&gt;new(\$source, filename =&gt; $path);
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1159: }
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm:13741" target="_blank">&#9670;</a> 1160: 
 </span><span class=""> 1161: 1;
 </span></pre>
 

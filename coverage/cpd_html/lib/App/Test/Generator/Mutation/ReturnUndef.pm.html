@@ -289,8 +289,8 @@ a.intra-dot:hover { color: #7700bb; }
 </head>
 <body>
 <button class="toggle" onclick="toggleTheme()">🌙 Toggle Theme</button>
-<div class="nav">&larr; <a href="BooleanNegation.pm.html">lib/App/Test/Generator/Mutation/BooleanNegation.pm</a> &nbsp; <a href="../../../../../../index.html">&uarr; Dashboard</a> &nbsp; &nbsp;
-<a href="https://github.com/nigelhorne/App-Test-Generator/blob/ab0227eb01b6121390f4eb9655f2bcfbc2f48c09/lib/App/Test/Generator/Mutation/ReturnUndef.pm" target="_blank">View on GitHub &#128269;</a></div>
+<div class="nav">&larr; <a href="BooleanNegation.pm.html">lib/App/Test/Generator/Mutation/BooleanNegation.pm</a> &nbsp; <a href="../../../../../../index.html">&uarr; Dashboard</a> &nbsp; <a href="../Mutator.pm.html">lib/App/Test/Generator/Mutator.pm</a> &rarr; &nbsp; &nbsp;
+<a href="https://github.com/nigelhorne/App-Test-Generator/blob/b573e56abf3c828c0e1c83f7ea3ac7981dd9364a/lib/App/Test/Generator/Mutation/ReturnUndef.pm" target="_blank">View on GitHub &#128269;</a></div>
 <h1>lib/App/Test/Generator/Mutation/ReturnUndef.pm &mdash; Duplicate Code Regions</h1>
 <div class="legend cpd-legend">
   <span class="cpd-dot">&#9670;</span> Amber lines duplicate code in another file &mdash; hover for location.<br>
@@ -306,7 +306,7 @@ a.intra-dot:hover { color: #7700bb; }
     7: use App::Test::Generator::Mutant;
     8: use PPI;
     9: 
-   10: our $VERSION = '0.51';
+   10: our $VERSION = '0.55';
    11: 
    12: =head1 NAME
    13: 
@@ -315,7 +315,7 @@ a.intra-dot:hover { color: #7700bb; }
    16: 
    17: =head1 VERSION
    18: 
-   19: Version 0.51
+   19: Version 0.55
    20: 
    21: =head1 METHODS
    22: 
@@ -361,233 +361,229 @@ a.intra-dot:hover { color: #7700bb; }
    62: 
    63: sub applies_to {
    64: 	my ($self, $doc) = @_;
-   65: 
-   66: 	# PPI &gt;= 1.270 classifies return as PPI::Statement::Break rather
-   67: 	# than the dedicated PPI::Statement::Return class -- scan the whole
-   68: 	# document for at least one qualifying return statement. This must
-   69: 	# match the document-level pre-filter contract used by
-   70: 	# Mutator::generate_mutants (and documented in Mutation::Base) rather
-   71: 	# than testing a single node, otherwise every call from
-   72: 	# generate_mutants would see $doc itself, which is never a
-   73: 	# PPI::Statement::Break, and mutate() would never run.
-   74: 	my $returns = $doc-&gt;find(sub {
-   75: 		my $node = $_[1];
-   76: 		return 0 unless $node-&gt;isa('PPI::Statement::Break');
-   77: 		my $first = $node-&gt;schild(0) or return 0;
-   78: 		return $first-&gt;content eq 'return';
-   79: 	}) || [];
-   80: 
-   81: 	return @{$returns} ? 1 : 0;
-   82: }
-   83: 
-   84: =head2 mutate
+   65: 	# PPI's find and the eval around each mutant clear $@
+   66: 	local $@;
+   67: 
+   68: 	# PPI &gt;= 1.270 classifies return as PPI::Statement::Break rather
+   69: 	# than the dedicated PPI::Statement::Return class -- scan the whole
+   70: 	# document for at least one qualifying return statement. This must
+   71: 	# match the document-level pre-filter contract used by
+   72: 	# Mutator::generate_mutants (and documented in Mutation::Base) rather
+   73: 	# than testing a single node, otherwise every call from
+   74: 	# generate_mutants would see $doc itself, which is never a
+   75: 	# PPI::Statement::Break, and mutate() would never run.
+   76: 	my $returns = $doc-&gt;find(sub {
+   77: 		my $node = $_[1];
+   78: 		return 0 unless $node-&gt;isa('PPI::Statement::Break');
+   79: 		my $first = $node-&gt;schild(0) or return 0;
+   80: 		return $first-&gt;content eq 'return';
+   81: 	}) || [];
+   82: 
+   83: 	return @{$returns} ? 1 : 0;
+   84: }
    85: 
-   86: Walk a PPI document and generate one mutant for each non-bare return
-   87: statement, replacing its expression with C&lt;undef&gt;. For example,
-   88: C&lt;return $result&gt; becomes C&lt;return undef&gt;.
-   89: 
-   90: Bare C&lt;return;&gt; statements are skipped because they already return
-   91: undef - mutating them would produce a redundant mutant that can never
-   92: be killed.
-   93: 
-   94:     my $mutation = App::Test::Generator::Mutation::ReturnUndef-&gt;new;
-   95:     my $doc      = PPI::Document-&gt;new(\$source);
-   96:     my @mutants  = $mutation-&gt;mutate($doc);
-   97: 
-   98:     for my $m (@mutants) {
-   99:         print $m-&gt;id, ': ', $m-&gt;description, "\n";
-  100:     }
-  101: 
-  102: =head3 Arguments
+   86: =head2 mutate
+   87: 
+   88: Walk a PPI document and generate one mutant for each non-bare return
+   89: statement, replacing its expression with C&lt;undef&gt;. For example,
+   90: C&lt;return $result&gt; becomes C&lt;return undef&gt;.
+   91: 
+   92: Bare C&lt;return;&gt; statements are skipped because they already return
+   93: undef - mutating them would produce a redundant mutant that can never
+   94: be killed.
+   95: 
+   96:     my $mutation = App::Test::Generator::Mutation::ReturnUndef-&gt;new;
+   97:     my $doc      = PPI::Document-&gt;new(\$source);
+   98:     my @mutants  = $mutation-&gt;mutate($doc);
+   99: 
+  100:     for my $m (@mutants) {
+  101:         print $m-&gt;id, ': ', $m-&gt;description, "\n";
+  102:     }
   103: 
-  104: =over 4
+  104: =head3 Arguments
   105: 
-  106: =item * C&lt;$self&gt;
+  106: =over 4
   107: 
-  108: An instance of C&lt;App::Test::Generator::Mutation::ReturnUndef&gt;.
+  108: =item * C&lt;$self&gt;
   109: 
-  110: =item * C&lt;$doc&gt;
+  110: An instance of C&lt;App::Test::Generator::Mutation::ReturnUndef&gt;.
   111: 
-  112: A L&lt;PPI::Document&gt; object representing the parsed source to mutate.
-  113: The document is not modified by this method.
-  114: 
-  115: =back
+  112: =item * C&lt;$doc&gt;
+  113: 
+  114: A L&lt;PPI::Document&gt; object representing the parsed source to mutate.
+  115: The document is not modified by this method.
   116: 
-  117: =head3 Returns
+  117: =back
   118: 
-  119: A list of L&lt;App::Test::Generator::Mutant&gt; objects, one per qualifying
-  120: return statement found in the document. Returns an empty list if no
-  121: non-bare return statements are found.
-  122: 
-  123: Each mutant carries a C&lt;transform&gt; closure that when called with a
-  124: fresh L&lt;PPI::Document&gt; copy will replace the targeted return expression
-  125: with the literal C&lt;undef&gt;.
-  126: 
-  127: =head3 Notes
+  119: =head3 Returns
+  120: 
+  121: A list of L&lt;App::Test::Generator::Mutant&gt; objects, one per qualifying
+  122: return statement found in the document. Returns an empty list if no
+  123: non-bare return statements are found.
+  124: 
+  125: Each mutant carries a C&lt;transform&gt; closure that when called with a
+  126: fresh L&lt;PPI::Document&gt; copy will replace the targeted return expression
+  127: with the literal C&lt;undef&gt;.
   128: 
-  129: Mutant IDs include both line and column number to ensure uniqueness
-  130: when multiple return statements appear in the same source file.
-  131: 
-  132: Only return statements with an expression child are mutated - bare
-  133: C&lt;return;&gt; statements are skipped as they already return undef.
-  134: 
-  135: Each mutant's optional C&lt;context&gt; field is set to C&lt;conditional&gt; if
-  136: the return statement sits inside (or is itself the keyword of) an
-  137: C&lt;if&gt;/C&lt;unless&gt;/C&lt;while&gt;/C&lt;until&gt; compound statement, or C&lt;statement&gt;
-  138: otherwise; its C&lt;line_content&gt; field holds the raw source text of the
-  139: mutated line. Both are consumed by
-  140: L&lt;App::Test::Generator::Mutator&gt;'s fast-mode dedup.
-  141: 
-  142: =head3 API specification
+  129: =head3 Notes
+  130: 
+  131: Mutant IDs include both line and column number to ensure uniqueness
+  132: when multiple return statements appear in the same source file.
+  133: 
+  134: Only return statements with an expression child are mutated - bare
+  135: C&lt;return;&gt; statements are skipped as they already return undef.
+  136: 
+  137: Each mutant's optional C&lt;context&gt; field is set to C&lt;conditional&gt; if
+  138: the return statement sits inside (or is itself the keyword of) an
+  139: C&lt;if&gt;/C&lt;unless&gt;/C&lt;while&gt;/C&lt;until&gt; compound statement, or C&lt;statement&gt;
+  140: otherwise; its C&lt;line_content&gt; field holds the raw source text of the
+  141: mutated line. Both are consumed by
+  142: L&lt;App::Test::Generator::Mutator&gt;'s fast-mode dedup.
   143: 
-  144: =head4 input
-  145: 
-  146:     {
-  147:         self =&gt; {
-  148:             type =&gt; OBJECT,
-  149:             isa  =&gt; 'App::Test::Generator::Mutation::ReturnUndef',
-  150:         },
-  151:         doc =&gt; {
-  152:             type =&gt; OBJECT,
-  153:             isa  =&gt; 'PPI::Document',
-  154:         },
-  155:     }
-  156: 
-  157: =head4 output
-  158: 
-  159:     {
-  160:         type     =&gt; ARRAYREF,
-  161:         elements =&gt; {
-  162:             type =&gt; OBJECT,
-  163:             isa  =&gt; 'App::Test::Generator::Mutant',
-  164:         },
-  165:     }
-  166: 
-  167: =cut
-  168: 
-  169: sub mutate {
-  170: 	my ($self, $doc) = @_;
+  144: If a mutant cannot be built, C&lt;mutate&gt; warns C&lt;Failed to construct mutant ID: ERROR&gt;
+  145: and carries on without it.
+  146: 
+  147: =head3 API specification
+  148: 
+  149: =head4 input
+  150: 
+  151:     {
+  152:         self =&gt; {
+  153:             type =&gt; OBJECT,
+  154:             isa  =&gt; 'App::Test::Generator::Mutation::ReturnUndef',
+  155:         },
+  156:         doc =&gt; {
+  157:             type =&gt; OBJECT,
+  158:             isa  =&gt; 'PPI::Document',
+  159:         },
+  160:     }
+  161: 
+  162: =head4 output
+  163: 
+  164:     {
+  165:         type     =&gt; ARRAYREF,
+  166:         elements =&gt; {
+  167:             type =&gt; OBJECT,
+  168:             isa  =&gt; 'App::Test::Generator::Mutant',
+  169:         },
+  170:     }
   171: 
-  172: 	# PPI &gt;= 1.270 classifies return statements as PPI::Statement::Break
-  173: 	# rather than PPI::Statement::Return -- use a custom predicate
-  174: 	my $returns = $doc-&gt;find(sub {
-  175: 		my $node = $_[1];
-  176: 		# Match Break nodes that are specifically return statements
-  177: 		return 0 unless $node-&gt;isa('PPI::Statement::Break');
-  178: 		my $first = $node-&gt;schild(0) or return 0;
-  179: 		return $first-&gt;content eq 'return';
-  180: 	}) || [];
-  181: 
-  182: 	my @mutants;
-  183: 
-  184: 	for my $ret (@{$returns}) {
-  185: 		# Skip bare return statements — they already return undef
-  186: 		# so mutating them would produce a redundant mutant that
-  187: 		# can never be killed by any meaningful test. Also skips
-  188: 		# bare returns with only a postfix conditional/loop modifier.
-<span class="dup-line">  189: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 189" target="_blank">&#9670;</a>		my @expr = _return_expr_span($ret);</span><span class="dup-line">  190: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 189" target="_blank">&#9670;</a>		next unless @expr;</span><span class="dup-line">  191: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 189" target="_blank">&#9670;</a></span><span class="dup-line">  192: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 189" target="_blank">&#9670;</a>		# Skip a lone structure node (e.g. return ($x, $y) gives a</span><span class="dup-line">  193: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 189" target="_blank">&#9670;</a>		# single PPI::Structure::List child) — nothing simple to splice</span><span class="dup-line">  194: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 189" target="_blank">&#9670;</a>		next if @expr == 1 &amp;&amp; !$expr[0]-&gt;isa('PPI::Token');</span><span class="dup-line">  195: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 189" target="_blank">&#9670;</a></span><span class="dup-line">  196: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 189" target="_blank">&#9670;</a>		# Capture location so the transform closure targets the</span><span class="dup-line">  197: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 189" target="_blank">&#9670;</a>		# exact statement rather than the first match on that line</span><span class="dup-line">  198: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 189" target="_blank">&#9670;</a>		my $line = $ret-&gt;location-&gt;[0];</span>  199: 		my $col  = $ret-&gt;location-&gt;[1];
-  200: 
-  201: 		# Build a unique ID from line and column so multiple return
-  202: 		# statements in the same file never collide
-  203: 		my $id = "RETURN_UNDEF_${line}_${col}";
-  204: 
-  205: 		my $mutant = eval {
-  206: 			App::Test::Generator::Mutant-&gt;new(
-  207: 				id           =&gt; $id,
-  208: 				group        =&gt; "RETURN_UNDEF:$line",
-  209: 				description  =&gt; 'Replace return expression with undef',
-  210: 				original     =&gt; $ret-&gt;content(),
-  211: 				line         =&gt; $line,
-  212: 				type         =&gt; 'return',
-  213: 				context      =&gt; $self-&gt;_in_conditional($ret) ? 'conditional' : 'statement',
-  214: 				line_content =&gt; $self-&gt;_line_content($doc, $line),
-  215: 
-  216: 				# The transform closure captures line and col so it
-  217: 				# targets precisely the right return statement in the
-  218: 				# document copy it receives at test time
-  219: 				transform =&gt; sub {
-<span class="dup-line">  220: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 221" target="_blank">&#9670;</a>					my $doc  = $_[0];</span><span class="dup-line">  221: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 221" target="_blank">&#9670;</a>					# PPI &gt;= 1.270 uses PPI::Statement::Break for return</span><span class="dup-line">  222: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 221" target="_blank">&#9670;</a>					my $rets = $doc-&gt;find(sub {</span><span class="dup-line">  223: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 221" target="_blank">&#9670;</a>						my $node = $_[1];</span><span class="dup-line">  224: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 221" target="_blank">&#9670;</a>						return 0 unless $node-&gt;isa('PPI::Statement::Break');</span><span class="dup-line">  225: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 221" target="_blank">&#9670;</a>						my $first = $node-&gt;schild(0) or return 0;</span><span class="dup-line">  226: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 221" target="_blank">&#9670;</a>						return $first-&gt;content eq 'return';</span><span class="dup-line">  227: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 221" target="_blank">&#9670;</a>						}) || [];</span><span class="dup-line">  228: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 221" target="_blank">&#9670;</a>					for my $ret (@{$rets}) {</span><span class="dup-line">  229: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 221" target="_blank">&#9670;</a>						next unless $ret-&gt;line_number   == $line;</span>  230: 						next unless $ret-&gt;column_number == $col;
-  231: 
-  232: 						my @expr = _return_expr_span($ret);
-  233: 						last unless @expr;
-  234: 						last if @expr == 1 &amp;&amp; !$expr[0]-&gt;isa('PPI::Token');
-  235: 
-  236: 						# Replace the whole expression span with a single
-  237: 						# 'undef' token rather than just its first token --
-  238: 						# $self-&gt;{x} is three significant children (Symbol,
-  239: 						# Operator, Structure) and replacing only the
-  240: 						# leading $self produced the broken mutant
-  241: 						# 'return undef-&gt;{x};'
-  242: 						$expr[0]-&gt;insert_before(PPI::Token::Word-&gt;new('undef'));
-  243: 						$_-&gt;remove for @expr;
-  244: 						last;
-  245: 					}
-  246: 				},
-  247: 			);
-  248: 		};
-  249: 
-  250: 		# If the Mutant construction fails, report clearly rather than
-  251: 		# silently dropping the mutant from the results
-  252: 		if($@ || !$mutant) {
-  253: 			carp "Failed to construct mutant $id: $@" if $@;
-  254: 			next;
-  255: 		}
+  172: =cut
+  173: 
+  174: sub mutate {
+  175: 	my ($self, $doc) = @_;
+  176: 	# PPI's find and the eval around each mutant clear $@
+  177: 	local $@;
+  178: 
+  179: 	# PPI &gt;= 1.270 classifies return statements as PPI::Statement::Break
+  180: 	# rather than PPI::Statement::Return -- use a custom predicate
+  181: 	my $returns = $doc-&gt;find(sub {
+  182: 		my $node = $_[1];
+  183: 		# Match Break nodes that are specifically return statements
+  184: 		return 0 unless $node-&gt;isa('PPI::Statement::Break');
+  185: 		my $first = $node-&gt;schild(0) or return 0;
+  186: 		return $first-&gt;content eq 'return';
+  187: 	}) || [];
+  188: 
+  189: 	my @mutants;
+  190: 
+  191: 	for my $ret (@{$returns}) {
+  192: 		# Skip bare return statements — they already return undef
+  193: 		# so mutating them would produce a redundant mutant that
+  194: 		# can never be killed by any meaningful test. Also skips
+  195: 		# bare returns with only a postfix conditional/loop modifier.
+  196: 		my @expr = _return_expr_span($ret);
+  197: 		next unless @expr;
+  198: 
+  199: 		# Skip a lone structure node (e.g. return ($x, $y) gives a
+  200: 		# single PPI::Structure::List child) — nothing simple to splice
+  201: 		next if @expr == 1 &amp;&amp; !$expr[0]-&gt;isa('PPI::Token');
+  202: 
+  203: 		# Capture location so the transform closure targets the
+  204: 		# exact statement rather than the first match on that line
+  205: 		my $line = $ret-&gt;location-&gt;[0];
+  206: 		my $col  = $ret-&gt;location-&gt;[1];
+  207: 
+  208: 		# Build a unique ID from line and column so multiple return
+  209: 		# statements in the same file never collide
+  210: 		my $id = "RETURN_UNDEF_${line}_${col}";
+  211: 
+  212: 		my $mutant = eval {
+  213: 			App::Test::Generator::Mutant-&gt;new(
+  214: 				id           =&gt; $id,
+  215: 				group        =&gt; "RETURN_UNDEF:$line",
+  216: 				description  =&gt; 'Replace return expression with undef',
+  217: 				original     =&gt; $ret-&gt;content(),
+  218: 				line         =&gt; $line,
+  219: 				type         =&gt; 'return',
+  220: 				context      =&gt; $self-&gt;_in_conditional($ret) ? 'conditional' : 'statement',
+  221: 				line_content =&gt; $self-&gt;_line_content($doc, $line),
+  222: 
+  223: 				# The transform closure captures line and col so it
+  224: 				# targets precisely the right return statement in the
+  225: 				# document copy it receives at test time
+  226: 				transform =&gt; sub {
+<span class="dup-line">  227: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>					my $doc  = $_[0];</span><span class="dup-line">  228: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>					# PPI &gt;= 1.270 uses PPI::Statement::Break for return</span><span class="dup-line">  229: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>					my $rets = $doc-&gt;find(sub {</span><span class="dup-line">  230: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>						my $node = $_[1];</span><span class="dup-line">  231: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>						return 0 unless $node-&gt;isa('PPI::Statement::Break');</span><span class="dup-line">  232: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>						my $first = $node-&gt;schild(0) or return 0;</span><span class="dup-line">  233: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>						return $first-&gt;content eq 'return';</span><span class="dup-line">  234: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>						}) || [];</span><span class="dup-line">  235: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>					for my $ret (@{$rets}) {</span><span class="dup-line">  236: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>						next unless $ret-&gt;line_number   == $line;</span><span class="dup-line">  237: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>						next unless $ret-&gt;column_number == $col;</span><span class="dup-line">  238: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a></span><span class="dup-line">  239: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>						my @expr = _return_expr_span($ret);</span><span class="dup-line">  240: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 228" target="_blank">&#9670;</a>						last unless @expr;</span>  241: 						last if @expr == 1 &amp;&amp; !$expr[0]-&gt;isa('PPI::Token');
+  242: 
+  243: 						# Replace the whole expression span with a single
+  244: 						# 'undef' token rather than just its first token --
+  245: 						# $self-&gt;{x} is three significant children (Symbol,
+  246: 						# Operator, Structure) and replacing only the
+  247: 						# leading $self produced the broken mutant
+  248: 						# 'return undef-&gt;{x};'
+  249: 						$expr[0]-&gt;insert_before(PPI::Token::Word-&gt;new('undef'));
+  250: 						$_-&gt;remove for @expr;
+  251: 						last;
+  252: 					}
+  253: 				},
+  254: 			);
+  255: 		};
   256: 
-  257: 		push @mutants, $mutant;
-  258: 	}
-  259: 
-  260: 	return @mutants;
-  261: }
-  262: 
-  263: # --------------------------------------------------
-  264: # Purpose: identify the PPI elements making up the expression
-  265: #          being returned by a 'return' statement, excluding
-  266: #          the leading 'return' keyword, the trailing statement
-  267: #          terminator, and any postfix conditional/loop modifier
-  268: #          (if/unless/while/until/for/foreach) and its condition.
-  269: # Entry:   a PPI::Statement::Break node already confirmed to be
-  270: #          a 'return' statement.
-  271: # Exit:    a list of the significant child elements making up
-  272: #          the return expression, or an empty list for a bare
-  273: #          return (with or without a postfix modifier).
-  274: # Side effects: none.
-  275: # --------------------------------------------------
-  276: sub _return_expr_span {
-  277: 	my ($ret) = @_;
-  278: 
-  279: 	my @children = $ret-&gt;schildren;
-  280: 	shift @children;
-  281: 
-  282: 	if(@children &amp;&amp; $children[-1]-&gt;isa('PPI::Token::Structure') &amp;&amp; $children[-1]-&gt;content eq ';') {
-  283: 		pop @children;
-  284: 	}
-  285: 
-  286: 	for my $i (0 .. $#children) {
-  287: 		my $child = $children[$i];
-  288: 		next unless $child-&gt;isa('PPI::Token::Word');
-  289: 		next unless $child-&gt;content =~ /^(?:if|unless|while|until|for|foreach)$/;
-  290: 		@children = @children[0 .. $i - 1];
-  291: 		last;
-  292: 	}
-  293: 
-  294: 	return @children;
-  295: }
-  296: 
-  297: =head1 AUTHOR
-  298: 
-  299: Nigel Horne, C&lt;&lt; &lt;njh at nigelhorne.com&gt; &gt;&gt;
-  300: 
-  301: =head1 LICENCE AND COPYRIGHT
-  302: 
-  303: Copyright 2026 Nigel Horne.
-  304: 
-  305: Usage is subject to the terms of GPL2.
-  306: If you use it,
-  307: please let me know.
-  308: 
-  309: =cut
-  310: 
-  311: 1;
+  257: 		# If the Mutant construction fails, report clearly rather than
+  258: 		# silently dropping the mutant from the results
+  259: 		if($@ || !$mutant) {
+  260: 			carp "Failed to construct mutant $id: $@" if $@;
+  261: 			next;
+  262: 		}
+  263: 
+  264: 		push @mutants, $mutant;
+  265: 	}
+  266: 
+  267: 	return @mutants;
+  268: }
+  269: 
+  270: # --------------------------------------------------
+  271: # Purpose: identify the PPI elements making up the expression
+  272: #          being returned by a 'return' statement, excluding
+  273: #          the leading 'return' keyword, the trailing statement
+  274: #          terminator, and any postfix conditional/loop modifier
+  275: #          (if/unless/while/until/for/foreach) and its condition.
+  276: # Entry:   a PPI::Statement::Break node already confirmed to be
+  277: #          a 'return' statement.
+  278: # Exit:    a list of the significant child elements making up
+  279: #          the return expression, or an empty list for a bare
+  280: #          return (with or without a postfix modifier).
+  281: # Side effects: none.
+  282: # --------------------------------------------------
+<span class="dup-line">  283: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>sub _return_expr_span {</span><span class="dup-line">  284: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>	my ($ret) = @_;</span><span class="dup-line">  285: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a></span><span class="dup-line">  286: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>	my @children = $ret-&gt;schildren;</span><span class="dup-line">  287: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>	shift @children;</span><span class="dup-line">  288: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a></span><span class="dup-line">  289: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>	if(@children &amp;&amp; $children[-1]-&gt;isa('PPI::Token::Structure') &amp;&amp; $children[-1]-&gt;content eq ';') {</span><span class="dup-line">  290: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>		pop @children;</span><span class="dup-line">  291: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>	}</span><span class="dup-line">  292: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a></span><span class="dup-line">  293: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>	for my $i (0 .. $#children) {</span><span class="dup-line">  294: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>		my $child = $children[$i];</span><span class="dup-line">  295: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>		next unless $child-&gt;isa('PPI::Token::Word');</span><span class="dup-line">  296: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>		next unless $child-&gt;content =~ /^(?:if|unless|while|until|for|foreach)$/;</span><span class="dup-line">  297: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>		@children = @children[0 .. $i - 1];</span><span class="dup-line">  298: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>		last;</span><span class="dup-line">  299: <a href="BooleanNegation.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutation/BooleanNegation.pm line 295" target="_blank">&#9670;</a>	}</span>  300: 
+  301: 	return @children;
+  302: }
+  303: 
+  304: =head1 AUTHOR
+  305: 
+  306: Nigel Horne, C&lt;&lt; &lt;njh at nigelhorne.com&gt; &gt;&gt;
+  307: 
+  308: =head1 LICENCE AND COPYRIGHT
+  309: 
+  310: Copyright 2026 Nigel Horne.
+  311: 
+  312: Usage is subject to the terms of GPL2.
+  313: If you use it,
+  314: please let me know.
+  315: 
+  316: =cut
+  317: 
+  318: 1;
 </pre>
 
 <script>

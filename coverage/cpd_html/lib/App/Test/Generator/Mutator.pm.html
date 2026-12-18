@@ -1,0 +1,1474 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>CPD: lib/App/Test/Generator/Mutator.pm</title>
+<style>
+
+/* --------------------------------------------------
+   CSS Variables (Light Mode Default)
+-------------------------------------------------- */
+
+:root {
+    --bg: #ffffff;
+    --text: #000000;
+    --table-header: #333;
+    --table-header-text: #ffffff;
+
+    --survived-1: #f8d7da;
+    --survived-2: #f5b7b1;
+    --survived-3: #ec7063;
+
+    --killed: #d4edda;
+    --border: #cccccc;
+}
+
+/* --------------------------------------------------
+   Dark Mode Overrides
+-------------------------------------------------- */
+
+html[data-theme='dark'] {
+    --bg: #1e1e1e;
+    --text: #dddddd;
+    --table-header: #222;
+    --table-header-text: #ffffff;
+
+    --survived-1: #5c2b2e;
+    --survived-2: #7b2c2f;
+    --survived-3: #a93226;
+
+    --killed: #1e4620;
+    --border: #555;
+}
+
+/* --------------------------------------------------
+   Global Styles
+-------------------------------------------------- */
+
+body {
+	font-family: sans-serif;
+	background: var(--bg);
+	color: var(--text);
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+th {
+    background: var(--table-header);
+    color: var(--table-header-text);
+}
+
+.survived-1 { background-color: var(--survived-1); }
+.survived-2 { background-color: var(--survived-2); }
+.survived-3 { background-color: var(--survived-3); }
+
+.killed { background-color: var(--killed); }
+
+.legend {
+    border: 1px solid #ccc;
+    background: #fafafa;
+    padding: 10px;
+    margin: 15px 0;
+    font-size: 0.9em;
+}
+
+.legend pre {
+    background: #f4f4f4;
+    padding: 5px;
+}
+
+.legend-box {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin: 0 6px 0 20px;
+    vertical-align: middle;
+    border: 1px solid var(--border);
+}
+
+/* White box for non-mutated lines */
+.legend-box.none {
+	background-color: var(--bg);
+}
+
+/* --------------------------------------------------
+   Suggested Test Box Styling
+   Theme-aware and readable in light & dark modes
+-------------------------------------------------- */
+
+.suggested-test {
+    margin-top: 6px;
+    margin-bottom: 12px;
+
+    /* Use theme variables instead of hardcoded colors */
+    background: var(--bg);
+    color: var(--text);
+
+    padding: 8px;
+    border-radius: 4px;
+
+    /* Subtle border for visual separation */
+    border: 1px solid var(--border);
+}
+
+/* Label styling */
+.suggest-label {
+    font-weight: bold;
+    margin-bottom: 4px;
+}
+
+/* Ensure the test code block inherits readable colors */
+.suggested-test pre {
+    background: transparent;   /* Prevent nested dark blocks */
+    color: inherit;            /* Match theme text color */
+    margin: 0;
+    font-family: monospace;
+}
+
+pre { line-height: 1.4; }
+
+pre > details {
+    margin: 0.2em 0;
+}
+
+pre > details:first-child {
+    margin-top: 0;
+}
+
+pre > details:last-child {
+    margin-bottom: 0;
+}
+
+pre details,
+pre summary,
+pre ul,
+pre li {
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+    line-height: 1.2;
+}
+
+.nav { margin-bottom: 1em; }
+
+.toggle {
+    float: right;
+    cursor: pointer;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+/* Tooltip container */
+.tooltip {
+	position: relative;
+	cursor: help;
+}
+
+/* Tooltip bubble */
+.tooltip:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: 0;
+    top: 100%;
+    background: var(--table-header);
+    color: var(--table-header-text);
+    padding: 6px 10px;
+    white-space: normal;
+    max-width: 300px;
+    min-width: 30ch;
+    font-size: 12px;
+    border-radius: 6px;
+    z-index: 1000;
+    margin-left: 10ch;   /* move tooltip ~10 characters to the right */
+}
+
+.mutant-details {
+	margin-left: 2em;
+	font-size: 0.9em;
+}
+
+/* Indent the list of mutations that displays when expanding by 8 characters */
+pre details.mutant-details ul {
+	padding-left: 8ch;
+	margin: 0.2em 0;
+}
+
+.mutant-details summary {
+	cursor: pointer;
+	font-weight: bold;
+}
+
+.lcsaj-dot {
+    color: #5555ff;
+    font-size: 10px;
+    margin-right: 3px;
+}
+
+.lcsaj-dot-uncovered {
+    color: #cc4444;
+    font-size: 10px;
+    margin-right: 3px;
+}
+
+.lcsaj-tip {
+	position: relative;
+	display: inline-block;
+}
+
+.lcsaj-tip .lcsaj-tip-text {
+	visibility: hidden;
+	background-color: #333;
+	color: #fff;
+	padding: 4px 8px;
+	border-radius: 4px;
+	font-size: 11px;
+	white-space: nowrap;
+	position: fixed;
+	z-index: 9999;
+	pointer-events: none;
+}
+
+.lcsaj-tip:hover .lcsaj-tip-text {
+	visibility: visible;
+}
+
+.cpd-dot {
+    color: #cc8800;
+    font-size: 10px;
+    margin-right: 3px;
+    cursor: help;
+    text-decoration: none;
+}
+a.cpd-dot { cursor: pointer; }
+a.cpd-dot:hover { color: #ff8800; }
+
+.cpd-tip {
+    position: relative;
+    display: inline-block;
+}
+
+.cpd-tip .cpd-tip-text {
+    visibility: hidden;
+    background-color: #333;
+    color: #fff;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    white-space: nowrap;
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+}
+
+.cpd-tip:hover .cpd-tip-text {
+    visibility: visible;
+}
+
+/* CPD drill-down page styles */
+.dup-line { background-color: #fff3cd; display: block; }
+.dup-line:hover { background-color: #ffe082; }
+.intra-dot { color: #9944cc; margin-right: 4px; cursor: help; text-decoration: none; }
+a.intra-dot { cursor: pointer; }
+a.intra-dot:hover { color: #7700bb; }
+.cpd-legend {
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    border-radius: 4px;
+    display: inline-block;
+    padding: 6px 10px;
+    margin-bottom: 1em;
+    font-size: 0.9em;
+}
+
+</style>
+</head>
+<body>
+<button class="toggle" onclick="toggleTheme()">🌙 Toggle Theme</button>
+<div class="nav">&larr; <a href="Mutation/ReturnUndef.pm.html">lib/App/Test/Generator/Mutation/ReturnUndef.pm</a> &nbsp; <a href="../../../../../index.html">&uarr; Dashboard</a> &nbsp; <a href="SchemaExtractor.pm.html">lib/App/Test/Generator/SchemaExtractor.pm</a> &rarr; &nbsp; &nbsp;
+<a href="https://github.com/nigelhorne/App-Test-Generator/blob/b573e56abf3c828c0e1c83f7ea3ac7981dd9364a/lib/App/Test/Generator/Mutator.pm" target="_blank">View on GitHub &#128269;</a></div>
+<h1>lib/App/Test/Generator/Mutator.pm &mdash; Duplicate Code Regions</h1>
+<div class="legend cpd-legend">
+  <span class="cpd-dot">&#9670;</span> Amber lines duplicate code in another file &mdash; hover for location.<br>
+  <span class="intra-dot">&#9670;</span> Purple: duplicate of another region within this same file.
+</div>
+<pre>
+    1: package App::Test::Generator::Mutator;
+    2: 
+    3: use 5.036;
+    4: use autodie qw(:io);    # covers open/close/read/write; excludes system (which legitimately fails)
+    5: use Carp qw(croak);
+    6: use Config;
+    7: use Fcntl qw(S_IWUSR);
+    8: use File::Copy::Recursive qw(dircopy);
+    9: use File::Spec;
+   10: use File::Temp qw(tempdir);
+   11: use PPI;
+   12: use Readonly;
+   13: 
+   14: use App::Test::Generator::Mutation::BooleanNegation;
+   15: use App::Test::Generator::Mutation::ConditionalInversion;
+   16: use App::Test::Generator::Mutation::NumericBoundary;
+   17: use App::Test::Generator::Mutation::ReturnUndef;
+   18: 
+   19: # --------------------------------------------------
+   20: # Valid mutation level values
+   21: # --------------------------------------------------
+   22: Readonly my $LEVEL_FULL =&gt; 'full';
+   23: Readonly my $LEVEL_FAST =&gt; 'fast';
+   24: 
+   25: # --------------------------------------------------
+   26: # Default values for optional constructor arguments
+   27: # --------------------------------------------------
+   28: Readonly my $DEFAULT_LIB_DIR        =&gt; 'lib';
+   29: Readonly my $DEFAULT_MUTATION_LEVEL =&gt; $LEVEL_FULL;
+   30: 
+   31: # --------------------------------------------------
+   32: # Error message constants — named so test code can
+   33: # match against them without duplicating the literal
+   34: # --------------------------------------------------
+   35: Readonly my $ERR_FILE_REQUIRED     =&gt; 'file required';
+   36: Readonly my $ERR_WORKSPACE_NOT_SET =&gt; 'Workspace not prepared -- call prepare_workspace first';
+   37: Readonly my $ERR_RELATIVE_NOT_SET  =&gt; 'Relative path not set -- call prepare_workspace first';
+   38: 
+   39: our $VERSION = '0.55';
+   40: 
+   41: =encoding utf8
+   42: 
+   43: =head1 NAME
+   44: 
+   45: App::Test::Generator::Mutator - Generate and apply mutation tests
+   46: 
+   47: =head1 VERSION
+   48: 
+   49: Version 0.55
+   50: 
+   51: =head1 SYNOPSIS
+   52: 
+   53: A "mutant" is a copy of your code with one small, deliberate mistake.
+   54: If your tests still pass, the mutant "survived" and your tests missed the
+   55: mistake.  If a test fails, the mutant was "killed", which is good.
+   56: 
+   57: Pattern 1: list the mutants for a file.  Nothing is changed on disk.
+   58: 
+   59:     use App::Test::Generator::Mutator;
+   60: 
+   61:     my $mutator = App::Test::Generator::Mutator-&gt;new(
+   62:         file    =&gt; 'lib/My/Module.pm',
+   63:         lib_dir =&gt; 'lib',
+   64:     );
+   65: 
+   66:     my $mutants = $mutator-&gt;generate_mutants();
+   67:     printf "Generated %d mutants\n", scalar @{$mutants};
+   68:     printf "line %d: %s\n", $_-&gt;line, $_-&gt;description for @{$mutants};
+   69: 
+   70: Pattern 2: test every mutant.  Run this from the top directory of the
+   71: project.  The mutated file is copied over the real file for the test run
+   72: and the real file is always put back.  This is what
+   73: C&lt;bin/test-generator-mutate&gt; does.
+   74: 
+   75:     my $file = 'lib/My/Module.pm';
+   76:     my $read = sub { open my $fh, '&lt;', $_[0]; local $/; &lt;$fh&gt; };
+   77:     my $original = $read-&gt;($file);
+   78: 
+   79:     for my $m (@{$mutants}) {
+   80:         my $workspace = $mutator-&gt;prepare_workspace();    # clean copy each time
+   81:         $mutator-&gt;apply_mutant($m);
+   82:         my $mutated = $read-&gt;("$workspace/$file");
+   83: 
+   84:         { open my $fh, '&gt;', $file; print $fh $mutated }
+   85:         my $survived = $mutator-&gt;run_tests();
+   86:         { open my $fh, '&gt;', $file; print $fh $original }
+   87: 
+   88:         printf "%s: %s\n", ($survived ? 'SURVIVED' : 'KILLED'), $m-&gt;description;
+   89:     }
+   90: 
+   91: Pattern 3: use C&lt;fast&gt; mode to get fewer mutants and a shorter run.
+   92: 
+   93:     my $quick = App::Test::Generator::Mutator-&gt;new(
+   94:         file           =&gt; 'lib/My/Module.pm',
+   95:         mutation_level =&gt; 'fast',
+   96:     );
+   97:     my $fewer = $quick-&gt;generate_mutants();
+   98:     printf "fast: %d mutants, full: %d mutants\n",
+   99:         scalar @{$fewer}, scalar @{$mutants};
+  100: 
+  101: Pattern 4: protect lines of your own code from mutation.  Put these two
+  102: comment lines around them in the file to be mutated.  Each marker must
+  103: be alone on its line.
+  104: 
+  105:     ## MUTANT_SKIP_BEGIN
+  106:     return 1 if $n &lt;= 1;    # no mutant will be made for this line
+  107:     ## MUTANT_SKIP_END
+  108: 
+  109: =head1 DESCRIPTION
+  110: 
+  111: B&lt;App::Test::Generator::Mutator&gt; is a mutation engine that programmatically
+  112: alters Perl source files to evaluate the effectiveness of a project's test
+  113: suite. It analyses modules, generates systematic code mutations (such as
+  114: conditional inversions, logical operator changes, and numeric boundary
+  115: flips), and applies them within an isolated workspace so tests can be
+  116: executed safely against each modified variant.
+  117: 
+  118: By tracking which mutants are killed (cause tests to fail) versus those that
+  119: survive (tests still pass), the module enables calculation of a mutation
+  120: score, providing a quantitative measure of how well the test suite detects
+  121: unintended behavioural changes.
+  122: 
+  123: =head2 new
+  124: 
+  125: Construct a new Mutator for a given source file.
+  126: 
+  127:     my $mutator = App::Test::Generator::Mutator-&gt;new(
+  128:         file           =&gt; 'lib/My/Module.pm',
+  129:         lib_dir        =&gt; 'lib',
+  130:         mutation_level =&gt; 'full',
+  131:     );
+  132: 
+  133: =head3 Arguments
+  134: 
+  135: =over 4
+  136: 
+  137: =item * C&lt;file&gt;
+  138: 
+  139: Path to the Perl source file to mutate. Required. Must exist on disk.
+  140: 
+  141: =item * C&lt;lib_dir&gt;
+  142: 
+  143: Root library directory. Optional - defaults to C&lt;lib&gt;.
+  144: Use a relative path. C&lt;file&gt; must begin with this path.
+  145: 
+  146: =item * C&lt;mutation_level&gt;
+  147: 
+  148: Controls the breadth of mutation. C&lt;full&gt; applies all mutations;
+  149: C&lt;fast&gt; deduplicates and removes redundant mutants first.
+  150: Optional - defaults to C&lt;full&gt;.
+  151: 
+  152: =back
+  153: 
+  154: =head3 Returns
+  155: 
+  156: A blessed hashref. Croaks if C&lt;file&gt; is missing or does not exist.
+  157: The file is only checked here. It is read later, by C&lt;generate_mutants&gt;.
+  158: 
+  159: =head3 API SPECIFICATION
+  160: 
+  161: =head4 input
+  162: 
+  163:     {
+  164:         file           =&gt; { type =&gt; SCALAR },
+  165:         lib_dir        =&gt; { type =&gt; SCALAR, optional =&gt; 1 },
+  166:         mutation_level =&gt; { type =&gt; SCALAR, optional =&gt; 1 },
+  167:     }
+  168: 
+  169: =head4 output
+  170: 
+  171:     {
+  172:         type =&gt; OBJECT,
+  173:         isa  =&gt; 'App::Test::Generator::Mutator',
+  174:     }
+  175: 
+  176: =head3 EXAMPLE
+  177: 
+  178:     my $m = App::Test::Generator::Mutator-&gt;new(
+  179:         file           =&gt; 'lib/Acme/Widget.pm',
+  180:         mutation_level =&gt; 'fast',
+  181:     );
+  182: 
+  183: =head3 MESSAGES
+  184: 
+  185: =over 4
+  186: 
+  187: =item C&lt;file required&gt;
+  188: 
+  189: C&lt;file&gt; was not supplied.
+  190: 
+  191: =item C&lt;&lt; file not found: PATH &gt;&gt;
+  192: 
+  193: C&lt;file&gt; was supplied but does not exist on disk.
+  194: 
+  195: =item C&lt;&lt; cannot read PATH: REASON &gt;&gt;
+  196: 
+  197: The file may exist, but a directory on the way to it cannot be searched.
+  198: 
+  199: =back
+  200: 
+  201: The mathematical description is in L&lt;/FORMAL SPECIFICATION&gt;.
+  202: 
+  203: =cut
+  204: 
+  205: sub new {
+  206: 	my ($class, %args) = @_;
+  207: 
+  208: 	# file is required and must exist on disk
+  209: 	croak $ERR_FILE_REQUIRED unless defined $args{file};
+  210: 	local $! = 0;
+  211: 	unless(-f $args{file}) {
+  212: 		croak "cannot read $args{file}: $!" if $!{EACCES};
+  213: 		croak "file not found: $args{file}";
+  214: 	}
+  215: 
+  216: 	return bless {
+  217: 		file           =&gt; $args{file},
+  218: 		lib_dir        =&gt; $args{lib_dir}        || $DEFAULT_LIB_DIR,
+  219: 		mutation_level =&gt; $args{mutation_level} || $DEFAULT_MUTATION_LEVEL,
+  220: 
+  221: 		# Instantiate all registered mutation strategies
+  222: 		mutations =&gt; [
+  223: 			App::Test::Generator::Mutation::BooleanNegation-&gt;new(),
+  224: 			App::Test::Generator::Mutation::ReturnUndef-&gt;new(),
+  225: 			App::Test::Generator::Mutation::NumericBoundary-&gt;new(),
+  226: 			App::Test::Generator::Mutation::ConditionalInversion-&gt;new(),
+  227: 		],
+  228: 	}, $class;
+  229: }
+  230: 
+  231: =head2 generate_mutants
+  232: 
+  233: Parse the target file and generate all mutants by running each registered
+  234: mutation strategy against the PPI document.
+  235: 
+  236:     my $mutants = $mutator-&gt;generate_mutants();   # scalar context: arrayref
+  237:     for my $m (@{$mutants}) { ... }
+  238: 
+  239:     my @mutants = $mutator-&gt;generate_mutants();   # list context: flat list (backward-compat)
+  240: 
+  241: =head3 Arguments
+  242: 
+  243: None beyond C&lt;$self&gt;.
+  244: 
+  245: =head3 Returns
+  246: 
+  247: An arrayref of L&lt;App::Test::Generator::Mutant&gt; objects. In C&lt;fast&gt; mode,
+  248: redundant and duplicate mutants are removed before returning.
+  249: Lines within C&lt;## MUTANT_SKIP_BEGIN&gt; / C&lt;## MUTANT_SKIP_END&gt; annotation
+  250: blocks are excluded from the candidate list entirely.
+  251: After this method returns,
+  252: C&lt;$self-E&lt;gt&gt;{skip_lines}&gt; contains a hashref mapping excluded
+  253: line numbers to 1.
+  254: 
+  255: =head3 API SPECIFICATION
+  256: 
+  257: =head4 input
+  258: 
+  259:     {
+  260:         self =&gt; { type =&gt; OBJECT, isa =&gt; 'App::Test::Generator::Mutator' },
+  261:     }
+  262: 
+  263: =head4 output
+  264: 
+  265:     {
+  266:         type     =&gt; ARRAYREF,
+  267:         elements =&gt; { type =&gt; OBJECT, isa =&gt; 'App::Test::Generator::Mutant' },
+  268:     }
+  269: 
+  270: =head3 EXAMPLE
+  271: 
+  272:     my $mutants = $mutator-&gt;generate_mutants();
+  273:     printf "%d mutants generated\n", scalar @{$mutants};
+  274: 
+  275:     for my $m (@{$mutants}) {
+  276:         printf "line %d: %s\n", $m-&gt;line, $m-&gt;description;
+  277:     }
+  278: 
+  279: =head3 MESSAGES
+  280: 
+  281: =over 4
+  282: 
+  283: =item C&lt;&lt; Unable to parse FILE &gt;&gt;
+  284: 
+  285: PPI could not parse the source file (syntax error or unreadable file).
+  286: FILE is the path passed to C&lt;new&gt;.
+  287: 
+  288: =item C&lt;&lt; FILE: MUTANT_SKIP_BEGIN at line N with no prior MUTANT_SKIP_END &gt;&gt;
+  289: 
+  290: A C&lt;## MUTANT_SKIP_BEGIN&gt; marker was found while already inside a skip block.
+  291: 
+  292: =item C&lt;&lt; FILE: MUTANT_SKIP_END at line N with no matching MUTANT_SKIP_BEGIN &gt;&gt;
+  293: 
+  294: A C&lt;## MUTANT_SKIP_END&gt; marker was found with no preceding C&lt;## MUTANT_SKIP_BEGIN&gt;.
+  295: 
+  296: =item C&lt;&lt; FILE: MUTANT_SKIP_BEGIN at line N has no matching MUTANT_SKIP_END &gt;&gt;
+  297: 
+  298: The source file ended while still inside a skip block.
+  299: 
+  300: =back
+  301: 
+  302: The mathematical description is in L&lt;/FORMAL SPECIFICATION&gt;.
+  303: 
+  304: =head3 PSEUDOCODE
+  305: 
+  306:     parse file with PPI
+  307:     scan lines for MUTANT_SKIP_BEGIN / MUTANT_SKIP_END pairs, giving skip_lines
+  308:     for each registered mutation strategy:
+  309:         skip if strategy does not apply_to(doc)
+  310:         for each mutant from strategy-&gt;mutate(doc):
+  311:             include unless mutant.line is in skip_lines
+  312:     if mutation_level == 'fast':
+  313:         deduplicate and remove redundant mutants
+  314:     return arrayref (or flat list in list context)
+  315: 
+  316: =cut
+  317: 
+  318: sub generate_mutants {
+  319: 	my $self = $_[0];
+  320: 
+  321: 	# PPI's parse and find, and the mutation strategies, clear $@
+  322: 	local $@;
+  323: 
+  324: 	# Parse the target file into a PPI document
+  325: 	my $doc = _ppi_document($self-&gt;{file}) or croak "Unable to parse $self-&gt;{file}";
+  326: 
+  327: 	# Build set of lines excluded by ## MUTANT_SKIP_BEGIN / ## MUTANT_SKIP_END
+  328: 	my %skip_lines;
+  329: 	my $in_skip  = 0;
+  330: 	my $skip_start = 0;
+  331: 	my $line_num = 0;
+  332: 
+  333: 	for my $line (split /\n/, $doc-&gt;serialize()) {
+  334: 		$line_num++;
+  335: 
+  336: 		# Match only lines where the annotation is the entire content —
+  337: 		# prevents false positives in comments or POD that mention the tag
+  338: 		if($line =~ /^\s*##\s*MUTANT_SKIP_BEGIN\s*$/) {
+  339: 			croak "$self-&gt;{file}: MUTANT_SKIP_BEGIN at line $line_num with no prior MUTANT_SKIP_END"
+  340: 				if $in_skip;
+  341: 			$in_skip    = 1;
+  342: 			$skip_start = $line_num;
+  343: 		}
+  344: 		$skip_lines{$line_num} = 1 if $in_skip;
+  345: 
+  346: 		# Match only lines where the annotation is the entire content —
+  347: 		# prevents false positives in comments or POD that mention the tag
+  348: 		if($line =~ /^\s*##\s*MUTANT_SKIP_END\s*$/) {
+  349: 			croak "$self-&gt;{file}: MUTANT_SKIP_END at line $line_num with no matching MUTANT_SKIP_BEGIN"
+  350: 				unless $in_skip;
+  351: 			$in_skip = 0;
+  352: 		}
+  353: 	}
+  354: 	# Unclosed MUTANT_SKIP_BEGIN is fatal
+  355: 	croak "$self-&gt;{file}: MUTANT_SKIP_BEGIN at line $skip_start has no matching MUTANT_SKIP_END" if $in_skip;
+  356: 
+  357: 	# Store skip lines for use by the report generator
+  358: 	$self-&gt;{skip_lines} = \%skip_lines;
+  359: 
+  360: 	my @mutants;
+  361: 
+  362: 	# Run each registered mutation strategy against the document,
+  363: 	# excluding any candidates on skip-annotated lines. applies_to()
+  364: 	# is a cheap pre-filter -- skip the mutate() walk entirely for
+  365: 	# strategies that have nothing to match in this document.
+  366: 	for my $mutation (@{$self-&gt;{mutations}}) {
+  367: 		next unless $mutation-&gt;applies_to($doc);
+  368: 		push @mutants, grep { !$skip_lines{$_-&gt;line} } $mutation-&gt;mutate($doc);
+  369: 	}
+  370: 
+  371: 	# In fast mode deduplicate and remove redundant mutants before returning.
+  372: 	# Returns arrayref in scalar context and a flat list in list context so
+  373: 	# existing callers (my @m = generate_mutants()) continue to work unchanged.
+  374: 	my $result = $self-&gt;{mutation_level} eq $LEVEL_FAST
+  375: 		? _dedup_mutants(\@mutants)
+  376: 		: \@mutants;
+  377: 
+  378: 	return wantarray ? @{$result} : $result;
+  379: }
+  380: 
+  381: =head2 prepare_workspace
+  382: 
+  383: Prepare an isolated temporary workspace for a single mutant.
+  384: 
+  385: The entire C&lt;lib_dir&gt; tree is copied into the workspace so that all module
+  386: dependencies resolve correctly when the test suite runs against the mutant.
+  387: Only after this copy is complete is the single target file overwritten by
+  388: C&lt;apply_mutant&gt;.
+  389: 
+  390:     my $workspace = $mutator-&gt;prepare_workspace();
+  391:     $mutator-&gt;apply_mutant($mutant);
+  392:     local $ENV{PERL5LIB} = "$workspace/lib";
+  393:     my $survived = (system('prove', 't') == 0);
+  394: 
+  395: =head3 Arguments
+  396: 
+  397: None beyond C&lt;$self&gt;.
+  398: 
+  399: =head3 Returns
+  400: 
+  401: A string containing the absolute path to the temporary directory created.
+  402: The directory is removed automatically when the program ends
+  403: (L&lt;File::Temp&gt;'s C&lt;CLEANUP =E&lt;gt&gt; 1&gt; behaviour). It is not removed earlier.
+  404: 
+  405: =head3 Side effects
+  406: 
+  407: Creates a temporary directory. Recursively copies C&lt;lib_dir&gt; into it.
+  408: Sets C&lt;&lt; $self-&gt;{_workspace} &gt;&gt;, C&lt;&lt; $self-&gt;{_relative} &gt;&gt;, and
+  409: C&lt;&lt; $self-&gt;{_lib_basename} &gt;&gt;. Does not modify C&lt;&lt; $self-&gt;{lib_dir} &gt;&gt;.
+  410: 
+  411: =head3 Notes
+  412: 
+  413: Call C&lt;prepare_workspace&gt; again before B&lt;each&gt; C&lt;apply_mutant&gt; call.
+  414: C&lt;apply_mutant&gt; does not undo the previous mutant, so two mutants applied
+  415: to the same workspace are both present in the file.
+  416: 
+  417: Each call makes a new directory and a new full copy of C&lt;lib_dir&gt;. The
+  418: object then points at the new one. Older workspaces stay on disk until the
+  419: program ends, so a long run needs disk space for one copy per call.
+  420: 
+  421: =head3 API SPECIFICATION
+  422: 
+  423: =head4 input
+  424: 
+  425:     {
+  426:         self =&gt; { type =&gt; OBJECT, isa =&gt; 'App::Test::Generator::Mutator' },
+  427:     }
+  428: 
+  429: =head4 output
+  430: 
+  431:     {
+  432:         type =&gt; SCALAR,
+  433:     }
+  434: 
+  435: =head3 EXAMPLE
+  436: 
+  437:     my $workspace = $mutator-&gt;prepare_workspace();
+  438:     # workspace is an absolute temp dir path
+  439:     # original lib_dir value is unchanged
+  440:     printf "original lib_dir still: %s\n", $mutator-&gt;{lib_dir};
+  441: 
+  442: =head3 MESSAGES
+  443: 
+  444: =over 4
+  445: 
+  446: =item C&lt;dircopy failed: $!&gt;
+  447: 
+  448: The C&lt;lib_dir&gt; tree could not be copied into the temporary workspace directory,
+  449: usually a permissions error.
+  450: 
+  451: =back
+  452: 
+  453: The mathematical description is in L&lt;/FORMAL SPECIFICATION&gt;.
+  454: 
+  455: =cut
+  456: 
+  457: sub prepare_workspace {
+  458: 	my $self = $_[0];
+  459: 
+  460: 	# Create a self-cleaning temporary directory
+  461: 	my $tmp = tempdir(CLEANUP =&gt; 1);
+  462: 
+  463: 	# Normalise lib_dir to its final component so workspace paths
+  464: 	# are relative regardless of whether an absolute path was passed in
+  465: 	my $lib_basename = (File::Spec-&gt;splitdir($self-&gt;{lib_dir}))[-1];
+  466: 
+  467: 	# Derive the file's path relative to lib_dir for use by apply_mutant
+  468: 	my $relative = $self-&gt;{file};
+  469: 	$relative =~ s/^\Q$self-&gt;{lib_dir}\E\/?//;
+  470: 
+  471: 	# Copy the entire lib tree so all dependencies resolve in the workspace
+  472: 	dircopy($self-&gt;{lib_dir}, File::Spec-&gt;catfile($tmp, $lib_basename)) or croak "dircopy failed: $!";
+  473: 
+  474: 	# Store normalised state under private keys — do NOT mutate lib_dir,
+  475: 	# which callers may inspect after this call expecting the original value.
+  476: 	$self-&gt;{_workspace}    = $tmp;
+  477: 	$self-&gt;{_relative}     = $relative;
+  478: 	$self-&gt;{_lib_basename} = $lib_basename;
+  479: 
+  480: 	return $tmp;
+  481: }
+  482: 
+  483: =head2 apply_mutant
+  484: 
+  485: Apply a single mutant's transform to the target file in the workspace.
+  486: 
+  487:     $mutator-&gt;apply_mutant($mutant);
+  488: 
+  489: =head3 Arguments
+  490: 
+  491: =over 4
+  492: 
+  493: =item * C&lt;$mutant&gt;
+  494: 
+  495: An L&lt;App::Test::Generator::Mutant&gt; object whose C&lt;transform&gt; closure
+  496: will be applied to the workspace copy of the target file.
+  497: 
+  498: =back
+  499: 
+  500: =head3 Returns
+  501: 
+  502: Nothing useful. Do not test the return value.
+  503: Modifies the workspace copy of the target file in place.
+  504: 
+  505: =head3 Side effects
+  506: 
+  507: Overwrites the target file in the workspace with the mutated version.
+  508: The real project file is never touched by this method.
+  509: 
+  510: =head3 API SPECIFICATION
+  511: 
+  512: =head4 input
+  513: 
+  514:     {
+  515:         self   =&gt; { type =&gt; OBJECT, isa =&gt; 'App::Test::Generator::Mutator' },
+  516:         mutant =&gt; { type =&gt; OBJECT, isa =&gt; 'App::Test::Generator::Mutant'  },
+  517:     }
+  518: 
+  519: =head4 output
+  520: 
+  521:     { type =&gt; UNDEF }
+  522: 
+  523: =head3 EXAMPLE
+  524: 
+  525:     for my $m (@{$mutants}) {
+  526:         my $workspace = $mutator-&gt;prepare_workspace();
+  527:         $mutator-&gt;apply_mutant($m);
+  528:         # "$workspace/lib/My/Module.pm" now holds exactly one mutation
+  529:     }
+  530: 
+  531: =head3 MESSAGES
+  532: 
+  533: =over 4
+  534: 
+  535: =item C&lt;Workspace not prepared -- call prepare_workspace first&gt;
+  536: 
+  537: C&lt;apply_mutant&gt; was called before C&lt;prepare_workspace&gt;.
+  538: 
+  539: =item C&lt;Relative path not set -- call prepare_workspace first&gt;
+  540: 
+  541: Internal: the relative-path field was not set by C&lt;prepare_workspace&gt;.
+  542: 
+  543: =item C&lt;&lt; Failed to parse TARGET &gt;&gt;
+  544: 
+  545: PPI could not parse the workspace copy of the target file.
+  546: 
+  547: =item C&lt;&lt; Cannot write TARGET: REASON &gt;&gt;
+  548: 
+  549: The mutated workspace copy could not be saved (a full disk, or a
+  550: workspace directory that was changed after C&lt;prepare_workspace&gt;).  A
+  551: read-only source file is not a cause: its workspace copy is made
+  552: writable first.
+  553: 
+  554: =item C&lt;Can't call method "transform" on an undefined value&gt;
+  555: 
+  556: A Perl error, not a message from this module. C&lt;$mutant&gt; was C&lt;undef&gt;.
+  557: 
+  558: =back
+  559: 
+  560: The mathematical description is in L&lt;/FORMAL SPECIFICATION&gt;.
+  561: 
+  562: =cut
+  563: 
+  564: sub apply_mutant {
+  565: 	my ($self, $mutant) = @_;
+  566: 
+  567: 	# PPI's parse and find, and the mutation strategies, clear $@
+  568: 	local $@;
+  569: 
+  570: 	# Workspace must be prepared before applying any mutant
+  571: 	my $workspace = $self-&gt;{_workspace}
+  572: 		or croak $ERR_WORKSPACE_NOT_SET;
+  573: 
+  574: 	my $relative  = $self-&gt;{_relative}
+  575: 		or croak $ERR_RELATIVE_NOT_SET;
+  576: 
+  577: 	# Construct the full path to the file in the workspace
+  578: 	my $target = File::Spec-&gt;catfile(
+  579: 		$workspace,
+  580: 		$self-&gt;{_lib_basename},
+  581: 		$relative,
+  582: 	);
+  583: 
+  584: 	# Parse the workspace copy and apply the mutation transform
+  585: 	my $doc = _ppi_document($target) or croak "Failed to parse $target";
+  586: 
+  587: 	$mutant-&gt;transform-&gt;($doc);
+  588: 
+  589: 	# dircopy keeps the mode, so a read-only source gives a read-only
+  590: 	# copy.  Only the copy is made writable; the save is still checked.
+  591: 	{
+  592: 		no autodie qw(chmod);
+  593: 		my $mode = (stat $target)[2];
+  594: 		chmod(($mode &amp; oct('7777')) | S_IWUSR, $target) if defined($mode) &amp;&amp; !($mode &amp; S_IWUSR);
+  595: 	}
+  596: 	$doc-&gt;save($target) or croak "Cannot write $target: $!";
+  597: 
+  598: 	return;
+  599: }
+  600: 
+  601: =head2 run_tests
+  602: 
+  603: Run the project's test suite and return whether all tests passed.
+  604: 
+  605:     my $survived = $mutator-&gt;run_tests();
+  606: 
+  607: =head3 Arguments
+  608: 
+  609: None beyond C&lt;$self&gt;.
+  610: 
+  611: =head3 Returns
+  612: 
+  613: A true value (1) if all tests passed (mutant survived). A false value
+  614: (the empty string, not 0) if any test failed or C&lt;prove&gt; could not be
+  615: started (mutant killed). Test it with C&lt;if&gt;, not with C&lt;== 0&gt;.
+  616: 
+  617: =head3 Side effects
+  618: 
+  619: Executes an external process running the test suite. The output of
+  620: C&lt;prove&gt; goes to the terminal.
+  621: 
+  622: =head3 Notes
+  623: 
+  624: Runs C&lt;prove -l t&gt; in the current directory. This tests the F&lt;lib&gt;
+  625: directory of the project, B&lt;not&gt; the workspace. To test a mutant, copy
+  626: the mutated file from the workspace over the project file first, and put
+  627: the original back afterwards. See Pattern 2 in the L&lt;/SYNOPSIS&gt;.
+  628: 
+  629: The C&lt;prove&gt; program is looked for next to the running C&lt;perl&gt; first,
+  630: then in Perl's own C&lt;bin&gt; directory, and only then on C&lt;PATH&gt;.
+  631: 
+  632: There is no time limit. A mutant that causes an endless loop makes this
+  633: call wait for ever.
+  634: 
+  635: =head3 API SPECIFICATION
+  636: 
+  637: =head4 input
+  638: 
+  639:     {
+  640:         self =&gt; { type =&gt; OBJECT, isa =&gt; 'App::Test::Generator::Mutator' },
+  641:     }
+  642: 
+  643: =head4 output
+  644: 
+  645:     { type =&gt; SCALAR }
+  646: 
+  647: =head3 EXAMPLE
+  648: 
+  649:     my $survived = $mutator-&gt;run_tests();
+  650:     if($survived) {
+  651:         print "mutant survived\n";
+  652:     } else {
+  653:         print "mutant killed\n";
+  654:     }
+  655: 
+  656: The mathematical description is in L&lt;/FORMAL SPECIFICATION&gt;.
+  657: 
+  658: =cut
+  659: 
+  660: sub run_tests {
+  661: 	my $self = $_[0];
+  662: 
+  663: 	# Derive prove from $^X so CPAN smokers that install to a non-PATH
+  664: 	# location still resolve the correct perl/prove pair.  Config{bin}
+  665: 	# is a reliable fallback; bare 'prove' is last resort only.
+  666: 	my ($vol, $dir) = File::Spec-&gt;splitpath($^X);
+  667: 	my $prove       = File::Spec-&gt;catpath($vol, $dir, 'prove');
+  668: 	$prove          = File::Spec-&gt;catfile($Config{bin}, 'prove') unless -x $prove;
+  669: 	$prove          = 'prove' unless -x $prove;
+  670: 
+  671: 	return system($prove, '-l', 't') == 0;
+  672: }
+  673: 
+  674: # --------------------------------------------------
+  675: # _dedup_mutants
+  676: #
+  677: # Purpose:    Remove duplicate and redundant mutants
+  678: #             from a list, used in fast mutation mode
+  679: #             to reduce the number of mutants to run.
+  680: #
+  681: # Entry:      $mutants - arrayref of Mutant objects.
+  682: #
+  683: # Exit:       Returns an arrayref of deduplicated
+  684: #             Mutant objects.
+  685: #
+  686: # Side effects: None.
+  687: #
+  688: # Notes:      Deduplication key uses line, original,
+  689: #             and description rather than the transform
+  690: #             coderef, which is not stable as a string.
+  691: # --------------------------------------------------
+  692: sub _dedup_mutants {
+  693: 	my ($mutants) = @_;
+  694: 	my @rc;
+  695: 	my %seen;
+  696: 
+  697: 	for my $m (@{$mutants}) {
+  698: 		# Build a stable key from metadata — not from the coderef
+  699: 		my $key = join '|',
+  700: 			$m-&gt;line        // '',
+  701: 			$m-&gt;original    // '',
+  702: 			$m-&gt;description // '';
+  703: 
+  704: 		next if $seen{$key}++;
+  705: 		next if _is_redundant_mutation($m);
+  706: 
+  707: 		push @rc, $m;
+  708: 	}
+  709: 
+  710: 	return \@rc;
+  711: }
+  712: 
+  713: # --------------------------------------------------
+  714: # _is_redundant_mutation
+  715: #
+  716: # Return true if a mutant is considered
+  717: #     redundant and should be skipped in fast
+  718: #     mutation mode.
+  719: #
+  720: # Entry:      $m - a Mutant object.
+  721: #
+  722: # Exit:       Returns 1 if redundant, 0 otherwise.
+  723: #
+  724: # Notes:      Checks for arithmetic no-ops, double
+  725: #             negation inside conditionals, boolean
+  726: #             literal flips, mutations inside comments,
+  727: #             and equivalent numeric comparisons.
+  728: #             Does not compare transform coderefs —
+  729: #             they are not meaningful as strings.
+  730: # --------------------------------------------------
+  731: sub _is_redundant_mutation {
+  732: 	my ($m) = @_;
+  733: 
+  734: 	my $orig = $m-&gt;original // '';
+  735: 
+  736: 	# Arithmetic no-ops add nothing to mutation coverage
+  737: 	return 1 if $orig =~ /\+\s*0$/;
+  738: 	return 1 if $orig =~ /-\s*0$/;
+  739: 
+  740: 	# Double negation inside conditionals forces boolean context
+  741: 	# in Perl and is not a meaningful mutation
+  742: 	if($m-&gt;context &amp;&amp; $m-&gt;context eq 'conditional') {
+  743: 		return 1 if $orig =~ /^\!\!/;
+  744: 	}
+  745: 
+  746: 	# Boolean literal flip on a standalone 1 or 0 is trivial
+  747: 	return 1 if $orig =~ /^\s*(?:1|0)\s*$/;
+  748: 
+  749: 	# Mutations inside comments are unreachable code
+  750: 	return 1 if $m-&gt;line_content &amp;&amp; $m-&gt;line_content =~ /^\s*#/;
+  751: 
+  752: 	return 0;
+  753: }
+  754: 
+  755: =head1 COMMON PITFALLS
+  756: 
+  757: =over 4
+  758: 
+  759: =item Calling C&lt;apply_mutant&gt; before C&lt;prepare_workspace&gt;
+  760: 
+  761: C&lt;apply_mutant&gt; requires C&lt;prepare_workspace&gt; to have been called first. The
+  762: workspace holds the isolated copy of C&lt;lib/&gt; that receives mutations.
+  763: 
+  764: =item Passing an absolute path as C&lt;lib_dir&gt;
+  765: 
+  766: C&lt;lib_dir&gt; must be a B&lt;relative&gt; path (e.g. C&lt;lib&gt;). An absolute path causes
+  767: C&lt;apply_mutant&gt; to construct a doubled directory under the workspace and then
+  768: fail to find the target file.
+  769: 
+  770: =item Checking C&lt;&lt; $mutator-&gt;{workspace} &gt;&gt; after the refactor
+  771: 
+  772: Internal workspace state is stored in C&lt;_workspace&gt;, C&lt;_relative&gt;, and
+  773: C&lt;_lib_basename&gt; (note the underscore prefix). The original C&lt;lib_dir&gt; value
+  774: is never overwritten. Old code that reads C&lt;&lt; $mutator-&gt;{workspace} &gt;&gt; or
+  775: C&lt;&lt; $mutator-&gt;{relative} &gt;&gt; (without underscores) will not find these keys.
+  776: 
+  777: =item Forgetting that C&lt;run_tests&gt; drives C&lt;prove&gt; from C&lt;$^X&gt;
+  778: 
+  779: C&lt;run_tests&gt; resolves C&lt;prove&gt; from the same Perl binary used to run the script.
+  780: If you shell out to C&lt;prove&gt; directly in your own integration code, make sure
+  781: you are using the matching C&lt;prove&gt;.
+  782: 
+  783: =item C&lt;generate_mutants&gt; in list vs scalar context
+  784: 
+  785: C&lt;generate_mutants&gt; returns a flat list in list context and an arrayref in
+  786: scalar context.  Assign to an arrayref (C&lt;my $m = $mutator-E&lt;gt&gt;generate_mutants()&gt;)
+  787: to guarantee you always get a reference regardless of calling context.
+  788: 
+  789: =item Applying two mutants to one workspace
+  790: 
+  791: C&lt;apply_mutant&gt; changes the workspace file and leaves it changed. If you
+  792: apply a second mutant without a new C&lt;prepare_workspace&gt; call, the file
+  793: holds both mutations and your results are wrong.
+  794: 
+  795: =item Expecting C&lt;run_tests&gt; to test the workspace
+  796: 
+  797: C&lt;run_tests&gt; runs the tests against the project's own F&lt;lib&gt; directory.
+  798: If you only call C&lt;apply_mutant&gt; and then C&lt;run_tests&gt;, the tests load the
+  799: original code, every mutant "survives", and the kill rate is 0%.
+  800: 
+  801: =item An unknown C&lt;mutation_level&gt; is not an error
+  802: 
+  803: Only the exact text C&lt;fast&gt; turns on fast mode. Any other value, for
+  804: example C&lt;Fast&gt; or C&lt;quick&gt;, is accepted silently and works like C&lt;full&gt;.
+  805: 
+  806: =item How C&lt;undef&gt; and other false values are handled
+  807: 
+  808: =over 4
+  809: 
+  810: =item * C&lt;&lt; file =&gt; undef &gt;&gt; makes C&lt;new&gt; croak with C&lt;file required&gt;.
+  811: An empty string makes it croak with C&lt;file not found&gt;.
+  812: 
+  813: =item * C&lt;lib_dir&gt; and C&lt;mutation_level&gt; use their default when the value
+  814: is C&lt;undef&gt;, an empty string or C&lt;0&gt;. You cannot have a library directory
+  815: that is really named C&lt;0&gt;.
+  816: 
+  817: =item * C&lt;apply_mutant(undef)&gt; stops with a Perl error, after the
+  818: workspace check.
+  819: 
+  820: =item * C&lt;run_tests&gt; returns an empty string for "failed". It never
+  821: returns C&lt;undef&gt;.
+  822: 
+  823: =item * A mutant's C&lt;line&gt;, C&lt;original&gt; or C&lt;description&gt; may be C&lt;undef&gt;.
+  824: Fast mode treats each missing value as an empty string when it looks for
+  825: duplicates.
+  826: 
+  827: =back
+  828: 
+  829: =item Extra arguments to C&lt;new&gt; are ignored
+  830: 
+  831: A wrong spelling such as C&lt;libdir&gt; or C&lt;level&gt; is not reported. The
+  832: default value is used and no warning is given.
+  833: 
+  834: =item Skip markers must be alone on their line
+  835: 
+  836: C&lt;## MUTANT_SKIP_BEGIN&gt; and C&lt;## MUTANT_SKIP_END&gt; are only seen when
+  837: nothing else except spaces is on the same line. Markers cannot be nested.
+  838: The two marker lines themselves are also skipped.
+  839: 
+  840: =back
+  841: 
+  842: =head1 ENCODING
+  843: 
+  844: =over 4
+  845: 
+  846: =item * The C&lt;file&gt; and C&lt;lib_dir&gt; arguments
+  847: 
+  848: Paths are passed to the operating system unchanged. ASCII paths always
+  849: work. For non-ASCII directory or file names, pass the path as bytes in
+  850: the encoding of your file system (normally UTF-8).
+  851: 
+  852: =item * Source file contents
+  853: 
+  854: The file to mutate is read and written by L&lt;PPI&gt; as raw bytes. UTF-8
+  855: text, other non-ASCII text and emojis inside strings, comments and POD
+  856: are copied to the mutated file byte for byte. They are not damaged and
+  857: they do not need to be decoded first.
+  858: 
+  859: =item * Text returned by a mutant
+  860: 
+  861: C&lt;&lt; $mutant-&gt;original &gt;&gt;, C&lt;&lt; $mutant-&gt;description &gt;&gt; and
+  862: C&lt;&lt; $mutant-&gt;line_content &gt;&gt; can contain pieces of your source code.
+  863: These are byte strings. If the source is UTF-8 and you print them through
+  864: a UTF-8 file handle, decode them first with
+  865: C&lt;Encode::decode('UTF-8', $text)&gt;.
+  866: 
+  867: =item * Skip markers
+  868: 
+  869: The markers are ASCII. They are found correctly in a file of any
+  870: ASCII-compatible encoding, including UTF-8.
+  871: 
+  872: =item * Error messages
+  873: 
+  874: Messages contain the file path exactly as you gave it.
+  875: 
+  876: =back
+  877: 
+  878: =head1 LIMITATIONS
+  879: 
+  880: =over 4
+  881: 
+  882: =item * Single strategy registry
+  883: 
+  884: The four built-in mutation strategies are hardcoded in C&lt;new&gt;. There is no
+  885: plugin mechanism for registering additional strategies without subclassing.
+  886: A future version should accept a C&lt;strategies&gt; arrayref argument.
+  887: 
+  888: =item * No parallelism
+  889: 
+  890: C&lt;run_tests&gt; is synchronous. For large test suites or large mutant sets,
+  891: wall-clock time scales linearly. The in-place mutation strategy also
+  892: serialises all mutants behind a single file lock.
+  893: 
+  894: =item * PPI re-parse per apply_mutant call
+  895: 
+  896: C&lt;apply_mutant&gt; re-parses the workspace copy of the target file for every
+  897: mutant. For very large single-file modules the PPI parse time may dominate.
+  898: 
+  899: =item * apply_mutant does not restore on abnormal exit
+  900: 
+  901: If the process is killed between the write and restore in
+  902: C&lt;bin/test-generator-mutate&gt;, the project file is left mutated.
+  903: A C&lt;git restore lib/...&gt; recovers it.
+  904: 
+  905: =back
+  906: 
+  907: =head1 SEE ALSO
+  908: 
+  909: =over 4
+  910: 
+  911: =item C&lt;bin/test-generator-mutate&gt;
+  912: 
+  913: =item L&lt;Devel::Mutator&gt;
+  914: 
+  915: =back
+  916: 
+  917: =head1 AUTHOR
+  918: 
+  919: Nigel Horne, C&lt;&lt; &lt;njh at nigelhorne.com&gt; &gt;&gt;
+  920: 
+  921: =head1 FORMAL SPECIFICATION
+  922: 
+  923: This section describes each method in Z notation.  It is for readers who
+  924: want an exact, mathematical statement.  You do not need it to use the module.
+  925: 
+  926: How to read it: a name ending in C&lt;?&gt; is an input, a name ending in C&lt;!&gt; is
+  927: an output, and a name ending in C&lt;'&gt; is the value after the call.
+  928: E&lt;0x0394&gt; before the state name means "this call may change the object".
+  929: E&lt;0x039E&gt; means "this call does not change the object".
+  930: 
+  931:     LEVEL == { 'full', 'fast' }
+  932: 
+  933:     ┌─ Mutator ─────────────────────────────────────────
+  934:     │ file, lib_dir : PATH
+  935:     │ mutation_level : STRING
+  936:     │ skip_lines : ℙ ℕ₁ ∪ { undef }
+  937:     │ workspace : PATH ∪ { undef }
+  938:     │ relative : PATH ∪ { undef }
+  939:     ├───────────────────────────────────────────────────
+  940:     │ workspace = undef ⇔ relative = undef
+  941:     └───────────────────────────────────────────────────
+  942: 
+  943: =head2 new
+  944: 
+  945:     ┌─ New ─────────────────────────────────────────────
+  946:     │ Mutator′
+  947:     │ file? : VALUE
+  948:     │ lib_dir?, mutation_level? : VALUE
+  949:     │ result! : Mutator
+  950:     ├───────────────────────────────────────────────────
+  951:     │ pre   file? ≠ undef ∧ file? names an existing plain file
+  952:     │ post  file′ = file?
+  953:     │       lib_dir′ = if lib_dir? is true
+  954:     │                  then lib_dir? else 'lib'
+  955:     │       mutation_level′ = if mutation_level? is true
+  956:     │                         then mutation_level? else 'full'
+  957:     │       skip_lines′ = undef ∧ workspace′ = undef ∧ relative′ = undef
+  958:     │       result! = θ Mutator′
+  959:     └───────────────────────────────────────────────────
+  960: 
+  961:     file? = undef                  ⇒ croak 'file required'
+  962:     file? is in a directory that cannot be searched
+  963:                                    ⇒ croak 'cannot read ' ⁀ file? ⁀ ': ...'
+  964:     file? is not an existing file  ⇒ croak 'file not found: ' ⁀ file?
+  965: 
+  966: =head2 generate_mutants
+  967: 
+  968:     ┌─ GenerateMutants ─────────────────────────────────
+  969:     │ Δ Mutator
+  970:     │ result! : seq Mutant
+  971:     │ all : seq Mutant
+  972:     ├───────────────────────────────────────────────────
+  973:     │ pre   file is valid Perl that PPI can parse
+  974:     │       skip markers in file are paired and not nested
+  975:     │ post  skip_lines′ = { n : ℕ₁ | line n of file lies between
+  976:     │                       a BEGIN marker and its END marker,
+  977:     │                       both marker lines included }
+  978:     │       all = every mutant that the four strategies
+  979:     │             produce for file, in strategy order
+  980:     │       ∀ m : ran result! • m ∈ ran all ∧ m.line ∉ skip_lines′
+  981:     │       mutation_level ≠ 'fast' ⇒
+  982:     │           result! = all with skipped lines removed
+  983:     │       mutation_level = 'fast' ⇒
+  984:     │           (∀ i, j : dom result! • i ≠ j ⇒
+  985:     │               key(result!(i)) ≠ key(result!(j)))
+  986:     │           ∧ (∀ m : ran result! • ¬ redundant(m))
+  987:     │       file′ = file ∧ lib_dir′ = lib_dir
+  988:     │       workspace′ = workspace ∧ relative′ = relative
+  989:     └───────────────────────────────────────────────────
+  990: 
+  991:     key(m) == (m.line, m.original, m.description)
+  992: 
+  993:     In list context the members of result! are returned as a list.
+  994: 
+  995: =head2 prepare_workspace
+  996: 
+  997:     ┌─ PrepareWorkspace ────────────────────────────────
+  998:     │ Δ Mutator
+  999:     │ result! : PATH
+ 1000:     ├───────────────────────────────────────────────────
+ 1001:     │ pre   lib_dir names a directory that can be copied
+ 1002:     │ post  result! names a directory created by this call
+ 1003:     │       result! ≠ workspace
+ 1004:     │       result!/basename(lib_dir) is a full copy of lib_dir
+ 1005:     │       workspace′ = result!
+ 1006:     │       relative′ = file with the leading lib_dir removed
+ 1007:     │       file′ = file ∧ lib_dir′ = lib_dir
+ 1008:     │       mutation_level′ = mutation_level
+ 1009:     │       skip_lines′ = skip_lines
+ 1010:     └───────────────────────────────────────────────────
+ 1011: 
+ 1012:     the copy fails  ⇒ croak 'dircopy failed: ' ⁀ reason
+ 1013: 
+ 1014: =head2 apply_mutant
+ 1015: 
+ 1016:     ┌─ ApplyMutant ─────────────────────────────────────
+ 1017:     │ Ξ Mutator
+ 1018:     │ mutant? : Mutant
+ 1019:     │ target : PATH
+ 1020:     ├───────────────────────────────────────────────────
+ 1021:     │ pre   workspace ≠ undef ∧ relative is true
+ 1022:     │       mutant?.transform is a CODE reference
+ 1023:     │       target = workspace/basename(lib_dir)/relative
+ 1024:     │       target is valid Perl that PPI can parse
+ 1025:     │ post  content′(target) = mutant?.transform(content(target))
+ 1026:     │       content′(file) = content(file)
+ 1027:     └───────────────────────────────────────────────────
+ 1028: 
+ 1029:     workspace = undef  ⇒ croak 'Workspace not prepared -- ...'
+ 1030:     relative is false  ⇒ croak 'Relative path not set -- ...'
+ 1031:     target not parsed  ⇒ croak 'Failed to parse ' ⁀ target
+ 1032:     target not saved   ⇒ croak 'Cannot write ' ⁀ target ⁀ ': ' ⁀ errno
+ 1033: 
+ 1034: =head2 run_tests
+ 1035: 
+ 1036:     ┌─ RunTests ────────────────────────────────────────
+ 1037:     │ Ξ Mutator
+ 1038:     │ result! : { 1, '' }
+ 1039:     ├───────────────────────────────────────────────────
+ 1040:     │ post  result! = 1 ⇔ the command 'prove -l t', run in the
+ 1041:     │                     current directory, exits with status 0
+ 1042:     └───────────────────────────────────────────────────
+ 1043: 
+ 1044: =head1 STATE DIAGRAM
+ 1045: 
+ 1046: The object has three states. The state says what has been prepared so far.
+ 1047: 
+ 1048:       new(file =&gt; undef) or new(file =&gt; missing file)
+ 1049:     +--------------------------------------------------+
+ 1050:     |  action: croak, no object                        |
+ 1051:     v                                                  |
+ 1052:   +-------------+                                      |
+ 1053:   |  NO OBJECT  |--------------------------------------+
+ 1054:   +-------------+
+ 1055:         |
+ 1056:         | new(file =&gt; existing file)
+ 1057:         | action: store file, lib_dir, mutation_level;
+ 1058:         |         build the four mutation strategies
+ 1059:         v
+ 1060:   +---------------------+  generate_mutants()
+ 1061:   |                     |-----------------------------------------+
+ 1062:   |     CONSTRUCTED     |  action: read file, set skip_lines,     |
+ 1063:   |  (no workspace yet) |  return the mutants (state stays same)  |
+ 1064:   |                     |&lt;----------------------------------------+
+ 1065:   |                     |
+ 1066:   |                     |  run_tests()
+ 1067:   |                     |-----------------------------------------+
+ 1068:   |                     |  action: run 'prove -l t', return 1/''  |
+ 1069:   |                     |&lt;----------------------------------------+
+ 1070:   |                     |
+ 1071:   |                     |  apply_mutant(m)
+ 1072:   |                     |-----------------------------------------+
+ 1073:   |                     |  action: croak 'Workspace not prepared' |
+ 1074:   |                     |&lt;----------------------------------------+
+ 1075:   +---------------------+
+ 1076:         |
+ 1077:         | prepare_workspace()
+ 1078:         | action: make temp directory, copy lib_dir into it,
+ 1079:         |         remember workspace path and relative file path
+ 1080:         v
+ 1081:   +---------------------+  generate_mutants()   (as above)
+ 1082:   |                     |-----------------------------------------+
+ 1083:   |   WORKSPACE CLEAN   |&lt;----------------------------------------+
+ 1084:   |  (copy is the same  |
+ 1085:   |   as the original)  |  run_tests()          (as above)
+ 1086:   |                     |-----------------------------------------+
+ 1087:   |                     |&lt;----------------------------------------+
+ 1088:   |                     |
+ 1089:   |                     |  prepare_workspace()
+ 1090:   |                     |-----------------------------------------+
+ 1091:   |                     |  action: new directory, new clean copy  |
+ 1092:   |                     |&lt;----------------------------------------+
+ 1093:   +---------------------+
+ 1094:         |            ^
+ 1095:         |            | prepare_workspace()
+ 1096:         |            | action: new directory, new clean copy;
+ 1097:         |            |         the mutated copy is left behind
+ 1098:         | apply_mutant(m)
+ 1099:         | action: rewrite the workspace copy of the file
+ 1100:         |         with one mutation
+ 1101:         v            |
+ 1102:   +---------------------+  apply_mutant(m2)
+ 1103:   |                     |-----------------------------------------+
+ 1104:   |  WORKSPACE MUTATED  |  action: a second mutation is added on  |
+ 1105:   |                     |  top of the first (usually a mistake)   |
+ 1106:   |                     |&lt;----------------------------------------+
+ 1107:   |                     |
+ 1108:   |                     |  generate_mutants(), run_tests()
+ 1109:   |                     |-----------------------------------------+
+ 1110:   |                     |  action: as above, state stays the same |
+ 1111:   |                     |&lt;----------------------------------------+
+ 1112:   +---------------------+
+ 1113: 
+ 1114:   From any state: when the program ends, every temporary workspace
+ 1115:   directory is deleted.
+ 1116: 
+ 1117: A call that croaks leaves the object in the state it was in. The
+ 1118: workspace file is only rewritten after the mutation has succeeded.
+ 1119: 
+ 1120: No method of this class changes the real project file.
+ 1121: 
+ 1122: =head1 LICENCE AND COPYRIGHT
+ 1123: 
+ 1124: Copyright 2026 Nigel Horne.
+ 1125: 
+ 1126: Usage is subject to the terms of GPL2.
+ 1127: If you use it,
+ 1128: please let me know.
+ 1129: 
+ 1130: =cut
+ 1131: 
+ 1132: # --------------------------------------------------
+ 1133: # _ppi_document
+ 1134: #
+ 1135: # Purpose:    Parse a Perl file with PPI.
+ 1136: #
+ 1137: # Entry:      $path - the file to parse.
+ 1138: #
+ 1139: # Exit:       Returns a PPI::Document, or undef when
+ 1140: #             the file cannot be read or parsed.
+ 1141: #
+ 1142: # Notes:      PPI takes a file name that contains a
+ 1143: #             newline for source code and croaks, so
+ 1144: #             the file is read here and passed by
+ 1145: #             reference.
+ 1146: # --------------------------------------------------
+<span class="dup-line"> 1147: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a>sub _ppi_document {</span><span class="dup-line"> 1148: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a>	my ($path) = @_;</span><span class="dup-line"> 1149: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a></span><span class="dup-line"> 1150: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a>	no autodie qw(open close);</span><span class="dup-line"> 1151: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a>	open(my $fh, '&lt;:raw', $path) or return;</span><span class="dup-line"> 1152: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a>	my $source = do { local $/; &lt;$fh&gt; };</span><span class="dup-line"> 1153: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a>	close($fh);</span><span class="dup-line"> 1154: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a></span><span class="dup-line"> 1155: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a>	return unless defined $source;</span><span class="dup-line"> 1156: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a>	# PPI::Document-&gt;new clears $@</span><span class="dup-line"> 1157: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a>	local $@;</span><span class="dup-line"> 1158: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a>	return PPI::Document-&gt;new(\$source, filename =&gt; $path);</span><span class="dup-line"> 1159: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a>}</span><span class="dup-line"> 1160: <a href="SchemaExtractor.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/SchemaExtractor.pm line 13741" target="_blank">&#9670;</a></span> 1161: 1;
+</pre>
+
+<script>
+function toggleTheme() {
+    const html = document.documentElement;
+    const current = html.getAttribute('data-theme');
+    const next = current === 'dark' ? 'light' : 'dark';
+    html.setAttribute('data-theme', next);
+    localStorage.setItem('theme', next);
+}
+
+(function() {
+    const saved = localStorage.getItem('theme');
+    if(saved) {
+        document.documentElement.setAttribute('data-theme', saved);
+    }
+})();
+
+document.addEventListener("mousemove", function(e) {
+	document.querySelectorAll(".lcsaj-tip-text, .cpd-tip-text").forEach(function(tip) {
+		tip.style.left = (e.clientX + 12) + "px";
+		tip.style.top  = (e.clientY + 12) + "px";
+	});
+});
+</script>
+</body>
+</html>
+	

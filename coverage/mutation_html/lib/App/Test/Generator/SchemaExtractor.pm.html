@@ -332,6 +332,18 @@ Approximate LCSAJ segments: 3245<br>
 	</p>
     </div>
 
+    <div class="legend">
+        <h3>Duplication Legend (CPD) &mdash; <a href="../../../../../cpd_html/lib/App/Test/Generator/SchemaExtractor.pm.html" target="_blank">View full CPD report &#128269;</a></h3>
+        <p>
+        <span class="cpd-dot">&#9670;</span>
+        <b>Duplicate block</b> &mdash; this line is part of a code block duplicated elsewhere.
+        Hover to see the matching location.
+        </p>
+        <p>
+        Multiple diamonds on a line mean the block is duplicated in more than one other place.
+        </p>
+    </div>
+
 		<div class="legend">
 			<h3>Mutant Testing Legend</h3>
 			<span class="legend-box survived-1"></span> Survived (tests missed this)
@@ -434,11 +446,11 @@ Approximate LCSAJ segments: 3245<br>
 </span><span class="">   93: 
 </span><span class="">   94: =head1 VERSION
 </span><span class="">   95: 
-</span><span class="">   96: Version 0.54
+</span><span class="">   96: Version 0.55
 </span><span class="">   97: 
 </span><span class="">   98: =cut
 </span><span class="">   99: 
-</span><span class="">  100: our $VERSION = &#39;0.54&#39;;
+</span><span class="">  100: our $VERSION = &#39;0.55&#39;;
 </span><span class="">  101: 
 </span><span class="">  102: =head1 SYNOPSIS
 </span><span class="">  103: 
@@ -2464,7 +2476,7 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </span><span class=""> 2035: 			$self-&gt;_log(&quot;  Found method $method_name in class $class_name&quot;);
 </span><span class=""> 2036: 		}
 </span><span class=""> 2037: 	}
-</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one). Mutation survived. Add targeted tests to validate this branch."> 2038: }
+</span><span class="survived-3 tooltip" data-tooltip="Mutation survived. Add targeted tests to validate this branch. Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one)."> 2038: }
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 4, Killed: 0, Survived: 4)</summary>
@@ -3437,7 +3449,7 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </span><span class=""> 2774: 	# assignment the body happens to make.  Geocode::new stores only
 </span><span class=""> 2775: 	# _geocoder on the conditional path, and the accessor reading typed its
 </span><span class=""> 2776: 	# whole parameter list as a single string, so instance methods were
-</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 2777: 	# built with new(geocoder =&gt; &#39;test&#39;) and the constructor rightly refused.
+</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 2777: 	# built with new(geocoder =&gt; &#39;test&#39;) and the constructor rightly refused.
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -3830,7 +3842,7 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </span><span class=""> 3098: 					$schema-&gt;{output}{isa} = &#39;LWP::UserAgent&#39;;
 </span><span class=""> 3099: 
 </span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 3100: 					push @{ $schema-&gt;{_confidence}{output}{factors} }, &#39;POD indicates UserAgent object&#39;;
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 3101: 
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 3101: 
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -5417,7 +5429,7 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </span><span class=""> 4378: 		$params{$name} ||= { _source =&gt; SOURCE_POD };
 </span><span class=""> 4379: 
 </span><span class=""> 4380: 		# Normalize type names
-</span><span class="survived-3 tooltip" data-tooltip="Mutation survived. Add targeted tests to validate this branch. Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one)."> 4381: 		$type = &#39;integer&#39; if $type eq &#39;int&#39;;
+</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one). Mutation survived. Add targeted tests to validate this branch."> 4381: 		$type = &#39;integer&#39; if $type eq &#39;int&#39;;
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 4, Killed: 0, Survived: 4)</summary>
@@ -7446,7 +7458,7 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 6152: 
 </span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 6153: 			$output-&gt;{_list_context} = $self-&gt;_infer_type_from_expression($list_return);
 </span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 6154: 			$output-&gt;{_scalar_context} = $self-&gt;_infer_type_from_expression($scalar_return);
-</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 6155: 			$self-&gt;_log(&#39;  OUTPUT: Detected context-dependent returns (parenthesized)&#39;);
+</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 6155: 			$self-&gt;_log(&#39;  OUTPUT: Detected context-dependent returns (parenthesized)&#39;);
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -7978,7 +7990,7 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </span><span class=""> 6605: #
 </span><span class=""> 6606: # Entry:      $output - output hashref (modified
 </span><span class=""> 6607: #                       in place).
-</span><span class="survived-3 tooltip" data-tooltip="Mutation survived. Add targeted tests to validate this branch. Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one)."> 6608: #             $pod    - POD string for the method.
+</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one). Mutation survived. Add targeted tests to validate this branch."> 6608: #             $pod    - POD string for the method.
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 4, Killed: 0, Survived: 4)</summary>
@@ -8068,7 +8080,7 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </span><span class=""> 6665: 		}
 </span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 6666: 	}
 </span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 6667: }
-</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 6668: 
+</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 6668: 
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -10125,7 +10137,7 @@ is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
 </span><span class=""> 8389: 
 </span><span class=""> 8390: 	# First, find the attributes section (everything between sub name and ( or { )
 </span><span class=""> 8391: 	my $attr_section = &#39;&#39;;
-</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 8392: 
+</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 8392: 
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -10296,7 +10308,7 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </span><span class=""> 8494: }
 </span><span class=""> 8495: 
 </span><span class=""> 8496: # --------------------------------------------------
-</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 8497: # _extract_field_declarations
+</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 8497: # _extract_field_declarations
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -10426,7 +10438,7 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 8591: #
 </span><span class=""> 8592: # Side effects: Logs merges to stdout when verbose
 </span><span class=""> 8593: #               is set.
-</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 8594: #
+</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 8594: #
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -10469,7 +10481,7 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </li></ul></details>
 <span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">8602 → 8604 → 0</span></span> 8602: 	my ($self, $params, $fields) = @_;
 </span><span class=""> 8603: 
-</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 8604: 	foreach my $field_name (keys %$fields) {
+</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 8604: 	foreach my $field_name (keys %$fields) {
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -10577,7 +10589,7 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </span><span class=""> 8676: 		if($left-&gt;isa(&#39;PPI::Structure::Subscript&#39;)) {
 </span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 8677: 			# $args{timeout} // 15 and $args{timeout} //= 15, but not
 </span><p> <b> Mutants (Total: 5, Killed: 5, Survived: 0)</b><p><span class=""> 8678: 			# $self-&gt;{timeout} // 15, a default for the object&#39;s state, nor
-</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 8679: 			# an alternative inside a condition
+</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 8679: 			# an alternative inside a condition
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -10833,7 +10845,7 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </span><span class=""> 8893: 
 </span><span class=""> 8894: 	$condition =~ s/^\s+//;
 </span><span class=""> 8895: 	$condition =~ s/\s+$//;
-</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 8896: 
+</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 8896: 
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -10939,7 +10951,7 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </span><span class=""> 8978: 	my $depth = 0;
 </span><span class=""> 8979: 	for my $ch (split //, $text) {
 </span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 8980: 		if(($ch eq &#39;,&#39;) &amp;&amp; ($depth == 0)) {
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 8981: 			push @items, &#39;&#39;;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 8981: 			push @items, &#39;&#39;;
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -11123,7 +11135,7 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 					<ul>
 				<li><b>COND_INV_9104_2: Invert condition if to unless</b><br>MEDIUM: Add tests asserting both true and false outcomes
 </li></ul></details>
-<span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 9105: 		next unless defined $op;
+<span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 9105: 		next unless defined $op;
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -11222,7 +11234,7 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 							</li></ul></details>
 <span class=""> 9154: 			$self-&gt;_log(&quot;  CODE: $param matches pattern: $p-&gt;{matches}&quot;);
 </span><span class=""> 9155: 		}
-</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 9156: 	}
+</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 9156: 	}
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -11751,7 +11763,7 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 								</div>
 							</li></ul></details>
 <span class=""> 9594: #
-</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 9595: # Entry:      $params - hashref keyed by parameter name; modified in place.
+</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 9595: # Entry:      $params - hashref keyed by parameter name; modified in place.
 </span>
 					<details class="mutant-details">
 					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
@@ -15977,20 +15989,20 @@ is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
 </span><span class="">13738: #             the file is read here and passed by
 </span><span class="">13739: #             reference.
 </span><span class="">13740: # --------------------------------------------------
-</span><span class="">13741: sub _ppi_document {
-</span><span class="">13742: 	my ($path) = @_;
-</span><span class="">13743: 
-</span><span class="">13744: 	no autodie qw(open close);
-</span><span class="">13745: 	open(my $fh, &#39;&lt;:raw&#39;, $path) or return;
-</span><span class="">13746: 	my $source = do { local $/; &lt;$fh&gt; };
-</span><span class="">13747: 	close($fh);
-</span><span class="">13748: 
-</span><span class="">13749: 	return unless defined $source;
-</span><span class="">13750: 	# PPI::Document-&gt;new clears $@
-</span><span class="">13751: 	local $@;
-</span><span class="">13752: 	return PPI::Document-&gt;new(\$source, filename =&gt; $path);
-</span><span class="">13753: }
-</span><span class="">13754: 
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13741: sub _ppi_document {
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13742: 	my ($path) = @_;
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13743: 
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13744: 	no autodie qw(open close);
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13745: 	open(my $fh, &#39;&lt;:raw&#39;, $path) or return;
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13746: 	my $source = do { local $/; &lt;$fh&gt; };
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13747: 	close($fh);
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13748: 
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13749: 	return unless defined $source;
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13750: 	# PPI::Document-&gt;new clears $@
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13751: 	local $@;
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13752: 	return PPI::Document-&gt;new(\$source, filename =&gt; $path);
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13753: }
+</span><span class=""><a href="../../../../../cpd_html/lib/App/Test/Generator/Mutator.pm.html" class="cpd-dot" title="Duplicate: lib/App/Test/Generator/Mutator.pm:1147" target="_blank">&#9670;</a>13754: 
 </span><span class="">13755: 1;
 </span></pre>
 
