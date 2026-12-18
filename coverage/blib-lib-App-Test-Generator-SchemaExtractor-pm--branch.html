@@ -20,7 +20,7 @@ https://pjcj.net
 <h1>Branch Coverage</h1>
 <table>
 <tr><td class="h" align="right">File:</td><td align="left">blib/lib/App/Test/Generator/SchemaExtractor.pm</td></tr>
-<tr><td class="h" align="right">Coverage:</td><td align="left" class="c1">82.1%</td></tr>
+<tr><td class="h" align="right">Coverage:</td><td align="left" class="c1">82.2%</td></tr>
 </table>
 <div><br/></div>
 <table>
@@ -1456,7 +1456,8 @@ $cmp =~ /(?:==|!=|&lt;=|&gt;=|&lt;|&gt;)\s*\$$param/ unless $cmp =~ /\$$param\s*
 <tr><td class="h"><a id="L11290">11290</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $1 ne $param</td></tr>
 <tr><td class="h"><a id="L11297">11297</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if grep {$_ eq $name;} @names</td></tr>
 <tr><td class="h"><a id="L11300">11300</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless @added</td></tr>
-<tr><td class="h"><a id="L11312">11312</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $body =~ /\b(?:PPI::Document-&gt;new|_ppi_document|_load_schema|_slurp|_read_file|read_file|slurp_file|LoadFile)\s*\(\s*\$$file\b/ or $body =~ /\bopen\b\s*\(?[^;]*[&#39;&quot;]&lt;[^;]*\$$v\b/ or $body =~ /\bsysopen\b\s*\(?[^;]*\$$v\b[^;]*\bO_(?:RDONLY|RDWR)\b/</td></tr>
+<tr><td class="h"><a id="L11315">11315</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if /\bO_(?:RDONLY|RDWR)\b/</td></tr>
+<tr><td class="h"></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $body =~ /\b(?:PPI::Document-&gt;new|_ppi_document|_load_schema|_slurp|_read_file|read_file|slurp_file|LoadFile)\s*\(\s*\$$file\b/ or $body =~ /\bopen\b\s*\(?[^;]*[&#39;&quot;]&lt;[^;]*\$$v\b/ or grep {not /\bO_CREAT\b/ if /\bO_(?:RDONLY|RDWR)\b/;} $body =~ /\bsysopen\b\s*\(?([^;]*\$$v\b[^;]*)/g</td></tr>
 <tr><td class="h"><a id="L11324">11324</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless $tests_existence</td></tr>
 <tr><td class="h"><a id="L11327">11327</a></td><td class="c0">50</td><td class="c3">T</td><td class="c0">F</td><td class="s">if ref $spec eq &quot;HASH&quot;</td></tr>
 <tr><td class="h"><a id="L11355">11355</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $own =~ /\boptional\s*=&gt;\s*(0|1)/i</td></tr>
@@ -1701,7 +1702,7 @@ $cmp =~ /(?:==|!=|&lt;=|&gt;=|&lt;|&gt;)\s*\$$param/ unless $cmp =~ /\$$param\s*
 <tr><td class="h"><a id="L13344">13344</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$schema-&gt;{&#39;_pod_disagreement&#39;} ? :</td></tr>
 <tr><td class="h"><a id="L13351">13351</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (@reports) { }</td></tr>
 <tr><td class="h"><a id="L13366">13366</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $self-&gt;{&#39;verbose&#39;}</td></tr>
-<tr><td class="h"><a id="L13745">13745</a></td><td class="c0">50</td><td class="c0">T</td><td class="c3">F</td><td class="s">unless open my $fh, &quot;&lt;:raw&quot;, $path</td></tr>
+<tr><td class="h"><a id="L13745">13745</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless open my $fh, &quot;&lt;:raw&quot;, $path</td></tr>
 <tr><td class="h"><a id="L13749">13749</a></td><td class="c0">50</td><td class="c0">T</td><td class="c3">F</td><td class="s">unless defined $source</td></tr>
 </table>
 </body>
