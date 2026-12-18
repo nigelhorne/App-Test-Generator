@@ -1026,6 +1026,24 @@ also refused.
         isa  => 'App::Test::Generator::SchemaExtractor',
     }
 
+=head4 domains
+
+Tested by F<t/domain.t>.
+
+=over 4
+
+=item * C<input_file>: absent or C<undef> croaks with C<input_file required>.
+A name that is not a plain file, including C<''> and a directory, croaks with
+C<Input file 'FILE' does not exist>.  Names holding non-ASCII bytes are
+accepted.
+
+=item * C<strict_pod>: C<undef> is 0, and the aliases listed above are
+accepted in any case.  Anything else, including C<''>, surrounding spaces, a
+trailing newline, C<3>, C<01> and C<0.0>, croaks with
+C<Invalid value for --strict-pod>.
+
+=back
+
 The mathematical description is in L</FORMAL SPECIFICATION>.
 
 =cut

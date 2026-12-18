@@ -557,6 +557,22 @@ Branch data is not saved.  The file is UTF-8.
 
     { type => UNDEF }
 
+=head4 domains
+
+Tested by F<t/domain.t>.
+
+=over 4
+
+=item * C<path>: C<undef> croaks with C<path required>.  C<''>, a directory,
+a missing directory, an unwritable file or a file another process has locked
+croak with C<Cannot write corpus to PATH: REASON>.  Names holding non-ASCII
+bytes are used as given.
+
+=item * Inputs: any string, including NUL and non-ASCII text, is written as
+UTF-8 and reads back with the same characters.
+
+=back
+
 =head3 EXAMPLE
 
     $fuzzer->run();
@@ -673,6 +689,24 @@ C<minimize_corpus> removes such copies.
 =head4 output
 
     { type => UNDEF }
+
+=head4 domains
+
+Tested by F<t/domain.t>.
+
+=over 4
+
+=item * C<path>: C<undef> croaks with C<path required>.  C<''> or a missing
+file croaks with C<Cannot read corpus from PATH: REASON>; a directory, device
+or FIFO with C<Cannot read corpus from PATH: not a plain file>.
+
+=item * Content: an object with no C<corpus> key, or an empty C<corpus>,
+loads nothing.  A top-level list, a C<corpus> that is not a list, or any entry
+that is not an object croaks with C<Corpus file PATH is not a fuzzing
+corpus>, and nothing is loaded.  Files written in Latin-1 before 0.48 still
+load.
+
+=back
 
 =head3 EXAMPLE
 

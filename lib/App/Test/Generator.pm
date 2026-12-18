@@ -3981,6 +3981,25 @@ C<$s> is a reference.
 
     { type => 'string' }
 
+=head4 domains
+
+Tested by F<t/domain.t>.
+
+=over 4
+
+=item * C<undef> gives C<''>, and the empty string gives C<q{}>.
+
+=item * A string with no bracket gives C<q{...}>; one holding braces gets the
+next free bracket pair; one holding every bracket gets C<q~...~>; one holding
+a backslash, or every delimiter, gets a single-quoted literal.
+
+=item * Any characters, including NUL, newlines and non-ASCII text, evaluate
+back to C<$s> with the same length.
+
+=item * A reference of any kind croaks.
+
+=back
+
 The mathematical description is in L</FORMAL SPECIFICATION>.
 
 =cut
@@ -4086,6 +4105,22 @@ C<$s> is a reference.
 
     { type => 'string' }
 
+=head4 domains
+
+Tested by F<t/domain.t>.
+
+=over 4
+
+=item * A string with no control characters, including non-ASCII text,
+reads back between single quotes.
+
+=item * Newline, carriage return, tab, form feed and NUL are escaped, so they
+read back between double quotes only.
+
+=item * C<undef> gives the empty string.  A reference croaks.
+
+=back
+
 The mathematical description is in L</FORMAL SPECIFICATION>.
 
 =cut
@@ -4150,6 +4185,32 @@ blessed objects) falls through to C<render_fallback>.
 =head4 output
 
     { type => 'string' }
+
+=head4 domains
+
+Tested by F<t/domain.t>.
+
+=over 4
+
+=item * C<undef>, C<'true'> and C<'false'> (exact and case sensitive) give
+C<undef>, C<!!1> and C<!!0>.  C<'TRUE'> is an ordinary string.
+
+=item * Numeric literals (C<0>, C<-1>, C<3.14>, C<1e3>) are written unquoted.
+Strings that only look numeric (C<007>, C<0x10>, C<' 1'>, C<NaN>, C<Inf>,
+C<1_000>, C<.5>, C<5.>, C<+1>) are quoted, so they read back as the same
+string.
+
+=item * Any other string, including non-ASCII text (accented letters, emoji,
+combining marks, bidirectional controls), evaluates back to the same
+characters, also from a generated file encoded as UTF-8 under C<use utf8>.
+A string holding a control character (NUL, newline, tab, DEL) is written in
+double quotes with C<\x{..}> escapes.
+
+=item * Arrayrefs may be nested up to 100 levels.  101 levels, or an arrayref
+that contains itself, croaks with
+C<perl_quote: structure too deeply nested (circular reference?)>.
+
+=back
 
 The mathematical description is in L</FORMAL SPECIFICATION>.
 

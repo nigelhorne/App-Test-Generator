@@ -158,6 +158,28 @@ declared for it.
 
     { type => OBJECT, isa => 'App::Test::Generator::Mutation::Feedback' }
 
+=head4 domains
+
+Tested by F<t/domain.t>.
+
+=over 4
+
+=item * C<mutation_results>: absent or C<undef> gives
+C<mutation_results is required>.  A name that is not a plain file, including
+C<''> and a directory, gives C<does not exist>; a file that is not JSON gives
+C<is not valid JSON>; JSON or a reference that is not a hash (a number, a
+list, a code reference) gives C<must decode to a hashref>.
+
+=item * C<survived>: absent, C<undef> or C<[]> is a run with no survivors.  A
+hash, or a list with an entry that is not a hash, croaks.
+
+=item * C<module>: C<undef> or C<''> keeps every survivor.  A name keeps the
+survivors whose file ends in its path, with or without a leading F<./>.
+Matching is case sensitive, and a parent namespace matches nothing.  Since
+the match is on the end of the path, C<T> also matches F<lib/FB/T.pm>.
+
+=back
+
 =head2 survivors
 
 Return the survivors from the results, filtered to the configured module.
@@ -225,6 +247,24 @@ proposals.
 
     { type => ARRAYREF, items => { type => HASHREF } }
 
+=head4 domains
+
+Tested by F<t/domain.t>.
+
+=over 4
+
+=item * Operators: C<< > >> gives C<min> = literal + 1, C<< >= >> gives C<min> =
+literal, C<< < >> gives C<max> = literal - 1, C<< <= >> gives C<max> = literal.
+C<==> and C<!=> give a C<manual> proposal.
+
+=item * Literals: any integer, including 0, negative and large ones.
+C<values> is literal - 1, literal and literal + 1.  A decimal literal gives
+a C<manual> proposal.
+
+=item * A hash element such as C<< $self->{size} >> is named by its last key.
+
+=back
+
 =head2 apply_to_schema
 
 Merge constraint proposals into a schema.
@@ -275,6 +315,21 @@ C<$schema> is not a hashref.
 =head4 output
 
     { type => ARRAYREF, items => { type => HASHREF } }
+
+=head4 domains
+
+Tested by F<t/domain.t>.
+
+=over 4
+
+=item * C<$schema>: anything but a hashref croaks.  No C<input>, or an
+C<input> that is not a hash, gives C<[]>.
+
+=item * Field names match without regard to case or to characters other than
+letters and digits.  A C<min> and a C<max> can both be added to one field.
+A defined value, even 0, is kept; an C<undef> one is replaced.
+
+=back
 
 =head1 AUTHOR
 

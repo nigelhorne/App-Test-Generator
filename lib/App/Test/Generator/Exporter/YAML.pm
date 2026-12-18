@@ -92,6 +92,27 @@ L<Params::Validate::Strict>).
 
     { type => UNDEF }
 
+=head4 domains
+
+Tested by F<t/domain.t>.
+
+=over 4
+
+=item * C<plan>: any hashref, including C<{}>.  C<undef> croaks with
+C<Required parameter 'plan' is missing>; an arrayref, a string or any other
+reference with C<Parameter 'plan' must be an hashref>.
+
+=item * C<file>: at least 1 character.  C<''> croaks with
+C<Parameter 'file' too short>, C<undef> with C<Required parameter 'file' is
+missing>, a reference with C<Parameter 'file' must be a string>.  Names that
+start with a space, C<< > >> or C<<< >> >>>, and names holding non-ASCII
+bytes, are used as given.
+
+=item * Keys and values in any script (accented letters, emoji, combining
+marks, bidirectional controls) read back unchanged.
+
+=back
+
 =cut
 
 sub export {

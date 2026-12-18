@@ -2,6 +2,10 @@ Revision history for App-Test-Generator
 
 0.55
 	[Bug fixes]
+	- SchemaExtractor->new(input_file => undef) croaks "input_file
+	  required" instead of warning twice and reporting that the file ''
+	  does not exist, and strict_pod no longer accepts a value with a
+	  trailing newline ("fatal\n")
 	- test-generator-mutate runs prove with the perl that runs it
 	  ($^X -MApp::Prove), not the first prove on PATH.  A smoker whose PATH
 	  held another perl's prove failed the baseline with "Can't locate
