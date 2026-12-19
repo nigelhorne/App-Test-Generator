@@ -3865,4 +3865,67 @@ END_PM
 		'as Params::Validate::Strict reads the same spec');
 };
 
+subtest 'an argument a helper calls methods on is an object; a ternary in call arguments is not the return value' => sub {
+	my $src = <<'END_PM';
+package Recipes;
+
+=head2 run_recipe
+
+=head3 API SPECIFICATION
+
+=head4 INPUT
+
+  $c     a controller of this application
+  $text  the recipe
+  dry    boolean; optional
+
+=head4 OUTPUT
+
+The hashref C<Recipe::run> returns.
+
+=cut
+
+sub run_recipe {
+	my ($c, $text, %opt) = @_;
+	return Recipe->run(text => $text, send => _sender($c), dry => $opt{dry} ? 1 : 0);
+}
+
+sub flag {
+	my ($x) = @_;
+	return run_it(go => $x ? 1 : 0);
+}
+
+sub _sender {
+	my ($c) = @_;
+	my $app = $c->app;
+	return sub { $app };
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'Recipes.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+	is($schemas->{run_recipe}{input}{c}{type}, 'object', '$c passed to _sender, which calls $c->app, is an object');
+	is($schemas->{run_recipe}{input}{c}{optional}, 0, 'and is required');
+	is($schemas->{run_recipe}{input}{text}{type}, 'string', '$text, never a method holder, is not');
+	is($schemas->{run_recipe}{output}{type}, 'hashref', '"The hashref C<...> returns." gives a hashref output');
+	isnt($schemas->{flag}{output}{type} // '', 'boolean', 'a ? 1 : 0 inside call arguments does not make the output boolean');
+};
+
+subtest '_top_level_text' => sub {
+	my %cases = (
+		'$r->run(dry => $x ? 1 : 0)' => 0,
+		'($ok ? 1 : 0)'              => 1,
+		'$x->{a} ? 1 : 0'            => 1,
+		'{ ok => $x ? 1 : 0 }'       => 0,
+		'[ $x ? 1 : 0 ]'             => 0,
+		'(a) ? 1 : 0'                => 1,
+	);
+	for my $expr (sort keys %cases) {
+		my $top = App::Test::Generator::SchemaExtractor::_top_level_text($expr);
+		is(($top =~ /\?\s*1\s*:\s*0\b/) ? 1 : 0, $cases{$expr}, "top-level ternary in '$expr': $cases{$expr}");
+	}
+};
+
 done_testing();

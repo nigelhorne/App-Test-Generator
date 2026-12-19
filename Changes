@@ -16,6 +16,15 @@ Revision history for App-Test-Generator
 	  required the child perl's stderr to be empty, and the fuzzer warns
 	  that it runs without coverage guidance.  It now checks only for the
 	  "unable to close filehandle" warning it is named after
+	- An argument a routine passes to a helper in the same file, which calls
+	  a method on it, is typed object.  Database::BI::Controller::Canvas::
+	  run_recipe($c, ...) passes $c to _recipe_sender($c), which calls
+	  $c->app; $c was typed string and every fuzz case died
+	- A `? 1 : 0` inside a call's arguments (`return $r->run(dry => $x ? 1 : 0)`)
+	  no longer makes the output boolean: only a ternary at the top level of
+	  the returned expression counts
+	- An Output section that reads "The hashref C<...> returns." gives a
+	  hashref output; only "A", "An" or no article was accepted before
 
 0.55	Fri Dec 18 02:22:17 PM EST 2026
 	[Enhancements]

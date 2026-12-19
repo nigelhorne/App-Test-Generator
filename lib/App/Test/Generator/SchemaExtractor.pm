@@ -5494,7 +5494,7 @@ sub _analyze_output_from_pod {
 		#   {...}  — hashref spec; look for type => inside, or isa => for object
 		if($pod =~ /=head4\s+Output\b(.*?)(?==head|\z)/si) {
 			my $block = $1;
-			my $shape_re = qr/\A(?:(?:Always|Usually)\s+)?(?:An?\s+)?(Hashref|Hash|Arrayref|Array|List)(?=\s*(?:of\b|:|\(|\[|\.|;|,|\z))/i;
+			my $shape_re = qr/\A(?:(?:Always|Usually)\s+)?(?:(?:An?|The)\s+)?(Hashref|Hash|Arrayref|Array|List)(?=\s*(?:of\b|:|\(|\[|\.|;|,|\z)|\s+C<)/i;
 			$block =~ s/^\s+//;
 			# As in an Input section, prose may introduce the specification
 			# ("Cookie set:").  It is the first indented hash that opens
@@ -6291,8 +6291,9 @@ sub _detect_void_context {
 		$no_value_returns++ if($ret =~ /^(if|unless)\s/);
 		$true_returns++ if $ret eq '1';
 		$self_returns++ if $ret eq '$self';
-		# A ternary inside a returned hash or array is only one of its values
-		if($ret !~ /\A[\{\[]/ && $ret =~ /\?\s*1\s*:\s*0\b/) {
+		# A ternary inside a returned hash or array, or in the arguments of a
+		# call, is only one of its values
+		if(_top_level_text($ret) =~ /\?\s*1\s*:\s*0\b/) {
 			# Strong boolean signal: ternary returning 1/0
 			$true_returns++;
 			# $self->_log("  OUTPUT: Ternary 1:0 return detected, treating as boolean (+40)");
@@ -7042,7 +7043,7 @@ sub _analyze_parameter_type {
 	# cannot build one, so it is an object rather than a guessed scalar.
 	# `$param->{...}` and `$param->[...]` are hash and array access, which
 	# the check above has already typed.
-	if (!$p->{type} && $code =~ /\$$param\s*->\s*[A-Za-z_]\w*/) {
+	if (!$p->{type} && (($code =~ /\$$param\s*->\s*[A-Za-z_]\w*/) || $self->_method_holder_in_helper($param, $code))) {
 		$p->{type} = 'object';
 		# A method call on undef is an error, so the argument cannot be
 		# omitted unless the body guards the call (a truthiness test in
@@ -7728,6 +7729,84 @@ sub _in_closure {
 	my $first = $element->top->schild(0);
 	my $is_anonymous = !$first->isa('PPI::Statement::Sub') && ($subs[-1]->statement == $first);
 	return (@subs > ($is_anonymous ? 1 : 0)) ? 1 : 0;
+}
+
+# --------------------------------------------------
+# _top_level_text
+#
+# Purpose:    Reduce an expression to its top level: every bracketed group,
+#             (...), [...] or {...}, becomes one NUL, after unwrapping
+#             parentheses that enclose the whole expression.
+#
+# Entry:      $text - expression source.
+#
+# Exit:       The reduced text.  Brackets inside quoted strings are not
+#             told apart, so an unbalanced one leaves its group in place.
+# --------------------------------------------------
+sub _top_level_text {
+	my ($text) = @_;
+
+	while(1) {
+		my $flat = $text;
+		1 while $flat =~ s/\([^()\[\]{}]*\)|\[[^()\[\]{}]*\]|\{[^()\[\]{}]*\}/\x00/g;
+		if(($flat eq "\x00") && ($text =~ /\A\s*\((.*)\)\s*\z/s)) {
+			$text = $1;
+			next;
+		}
+		return $flat;
+	}
+}
+
+# --------------------------------------------------
+# _method_holder_in_helper
+#
+# Purpose:    Tell whether a routine passes an argument on to a sub of the
+#             same file that calls a method on it, as run_recipe($c, ...)
+#             passes $c to _recipe_sender($c), which calls $c->app.  The
+#             argument is then an object the caller supplies, even though
+#             the routine itself never calls a method on it.
+#
+# Entry:      $param - parameter name, without the sigil.
+#             $code  - routine source.
+#
+# Exit:       1 when some such call is found, else 0.  Looks one call deep,
+#             at plain name(...) calls whose argument list has no
+#             parentheses inside.
+# --------------------------------------------------
+sub _method_holder_in_helper {
+	my ($self, $param, $code) = @_;
+
+	my $document = $self->{_document} or return 0;
+	while($code =~ /(?<![\$\@%&>:\w])([A-Za-z_]\w*)\s*\(([^()]*)\)/g) {
+		my ($name, $list) = ($1, $2);
+		my @args = map { s/\A\s+|\s+\z//gr } split /,/, $list, -1;
+		my ($index) = grep { $args[$_] eq "\$$param" } 0 .. $#args;
+		next unless defined $index;
+
+		my $sub = $document->find_first(sub {
+			$_[1]->isa('PPI::Statement::Sub') && defined($_[1]->name) && ($_[1]->name eq $name)
+		}) or next;
+		my $body = $sub->content;
+
+		my @positional;
+		for my $op (@{ $self->_argument_unpacking($body) }) {
+			if($op->{style} eq 'index') {
+				$positional[$op->{index}] //= $op->{names}[0];
+			} elsif($op->{style} eq 'shift') {
+				push @positional, $op->{names}[0];
+			} elsif($op->{style} eq 'list') {
+				for my $n (@{$op->{names}}) {
+					last unless($n =~ /\A\$/);
+					push @positional, $n;
+				}
+				last;
+			}
+		}
+		my $local = $positional[$index] or next;
+		$local =~ s/\A\$//;
+		return 1 if $body =~ /\$\Q$local\E\s*->\s*[A-Za-z_]\w*/;
+	}
+	return 0;
 }
 
 # --------------------------------------------------
