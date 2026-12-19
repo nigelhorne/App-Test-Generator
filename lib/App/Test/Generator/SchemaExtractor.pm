@@ -6636,7 +6636,10 @@ sub _detect_chaining_from_pod {
 #             assembled output hashref and warn
 #             about suspicious type combinations,
 #             normalising clearly invalid types to
-#             'string'.
+#             'string'.  A documented 'undef' return is
+#             not a type Params::Validate::Strict knows,
+#             so the type is dropped and the output
+#             made optional.
 #
 # Entry:      $output - output hashref (modified
 #                       in place).
@@ -6659,7 +6662,11 @@ sub _validate_output {
 	}
 	my %valid_types = map { $_ => 1 } qw(string integer number boolean array arrayref hashref object void);
 	if(exists $output->{type}) {
-		if(!$valid_types{$output->{type}}) {
+		if(($output->{type} // '') eq 'undef') {
+			$self->_log('  OUTPUT: documented undef return, no type asserted');
+			delete $output->{type};
+			$output->{optional} = 1;
+		} elsif(!$valid_types{$output->{type}}) {
 			$self->_log("  WARNING Output value type is unknown: '$output->{type}', setting to string");
 			$output->{type} = 'string';
 		}
