@@ -12,6 +12,10 @@ Revision history for App-Test-Generator
 	  returns something else (Database::Abstraction::import returns the
 	  defaults hashref).  No output type is asserted now, and the output is
 	  optional
+	- t/transaction.t T19c failed wherever Devel::Cover is not installed: it
+	  required the child perl's stderr to be empty, and the fuzzer warns
+	  that it runs without coverage guidance.  It now checks only for the
+	  "unable to close filehandle" warning it is named after
 
 0.55	Fri Dec 18 02:22:17 PM EST 2026
 	[Enhancements]
