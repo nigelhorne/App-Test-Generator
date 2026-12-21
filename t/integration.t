@@ -43,6 +43,15 @@ Readonly my $FUZZ_SMALL_ITER  => 5;
 Readonly my $FUZZ_SEED_A      => 11;
 Readonly my $FUZZ_SEED_B      => 22;
 
+# CoverageGuidedFuzzer->new calls srand($seed), so the File::Temp names that
+# follow repeat those of an earlier subtest, and MSWin32 refuses a name whose
+# file is still being deleted ("Permission denied" in Capture::Tiny).
+{
+	no warnings 'redefine';
+	my $subtest = \&subtest;
+	*subtest = sub { srand(); goto &{$subtest} };
+}
+
 # --------------------------------------------------
 # Shared sample Perl module source used across tests
 # --------------------------------------------------

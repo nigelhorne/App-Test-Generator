@@ -35,6 +35,11 @@ Revision history for App-Test-Generator
 	  required the child perl's stderr to be empty, and the fuzzer warns
 	  that it runs without coverage guidance.  It now checks only for the
 	  "unable to close filehandle" warning it is named after
+	- t/integration.t could fail on MSWin32 with "Permission denied" from
+	  Capture::Tiny: the fuzzer reseeds the process, so File::Temp handed
+	  out a name from an earlier subtest whose file Windows was still
+	  deleting.  Each subtest now starts from a random seed
+	  Fixes https://www.cpantesters.org/cpan/report/799f201c-fb20-11f1-867f-a7459908f874
 	- An argument a routine passes to a helper in the same file, which calls
 	  a method on it, is typed object.  Database::BI::Controller::Canvas::
 	  run_recipe($c, ...) passes $c to _recipe_sender($c), which calls
@@ -68,6 +73,11 @@ Revision history for App-Test-Generator
 	  $y - 399`) no longer becomes a min or max bound.  Database::BI::Util::
 	  days_from_civil got a minimum year of 0 and expected negative years
 	  to die, though the routine returns a number for them
+	[Documentation]
+	- The POD and the schema reference page describe `can` lists, output
+	  type unions and `optional` outputs, directory fixtures, the reasons a
+	  routine is skipped, and the `sample_max`, `named` and `invocant`
+	  schema keys
 
 0.55	Fri Dec 18 02:22:17 PM EST 2026
 	[Enhancements]

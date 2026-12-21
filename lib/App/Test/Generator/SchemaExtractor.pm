@@ -93,11 +93,11 @@ App::Test::Generator::SchemaExtractor - Extract test schemas from Perl modules
 
 =head1 VERSION
 
-Version 0.55
+Version 0.56
 
 =cut
 
-our $VERSION = '0.55';
+our $VERSION = '0.56';
 
 =head1 SYNOPSIS
 
@@ -308,6 +308,11 @@ constant (C<SCALAR>).
 =item * A nested C<< schema => { ... } >> describes what is inside a hash
 reference or an array reference.
 
+=item * C<can> names the methods an object argument must have: one name, or a
+list such as C<< can => [ 'selectall_arrayref', 'columns' ] >>.  The harness
+then makes an object that has every one of them.  C<can> and C<semantic> are
+copied to the schema.
+
 =back
 
 The outer brackets of an Output section have a meaning:
@@ -315,6 +320,18 @@ The outer brackets of an Output section have a meaning:
     { type => 'hashref' }        one value, a hash reference
     [ ... ]                      one value, an array reference
     ( { type => 'hashref' } )    a list of values
+
+C<type> may be a list of types.  Two or more types, not counting C<undef>,
+name no single type: the schema then has no output C<type>, the harness
+accepts any value, and the output is optional.  One type and C<undef> keeps
+that type and makes the output optional:
+
+    { type => [ 'hashref', 'arrayref', 'string', 'undef' ] }   no type, optional
+    { type => [ 'integer', 'undef' ] }                        integer, optional
+
+A routine whose POD says "This is a B<class method>", or whose Input section
+documents a C<$class> argument, gets C<invocant: class>: the harness calls it
+as C<< Module->routine(...) >>.
 
 =head2 Generated Schema Structure
 
@@ -363,6 +380,9 @@ The routine and the package it is in.
 One entry for each argument.  There is no C<input> key when no arguments
 were found.
 
+An argument the routine tests with C<-d> gets C<semantic: directory>, and the
+harness passes it a temporary directory.
+
 =item * C<output>
 
 What the routine returns.  It is empty (C<{}>) when nothing could be worked
@@ -378,6 +398,10 @@ the object cannot be made automatically, so the routine is not fuzzed.
 
 A sentence that says why the routine cannot be fuzzed, for example because it
 sends a network request.  The harness reports the sentence and does no tests.
+
+Among the reasons: the routine parses a file named by an argument, calls
+C<exit>, builds the path of a data file itself and opens it, or calls
+another routine of the same file that is skipped.
 
 =item * C<config>
 
