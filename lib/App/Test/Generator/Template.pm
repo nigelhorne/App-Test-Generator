@@ -659,12 +659,18 @@ sub _random_object_for_spec
 		return $object if(defined($object) && ref($object) && eval { $object->isa($class) });
 	}
 
-	my $method = $spec->{can};
-	if(defined($method)) {
+	return _build_stub_object($spec->{_stub}) if(ref($spec->{_stub}) eq 'HASH');
+
+	my $can = $spec->{can};
+	my @methods = ref($can) eq 'ARRAY' ? @{$can} : (defined($can) ? ($can) : ());
+	if(@methods) {
 		eval { require Class::Simple; 1 }
 			or carp("cannot build object element: Class::Simple is not available");
 		my $object = eval { Class::Simple->new };
-		return $object if(defined($object) && $object->can($method));
+		if(defined($object)) {
+			eval { $object->$_(1) for @methods; 1 };
+			return $object if !grep { !$object->can($_) } @methods;
+		}
 	}
 
 	carp('cannot build object element: give a class with a no-argument constructor as isa, or a method name as can');
@@ -1050,8 +1056,13 @@ sub fuzz_inputs
 						if $spec->{'_not_empty'} && !length($mandatory_strings{$field});
 				}
 			} elsif($spec->{'type'} eq 'object') {
-				my $method = $spec->{'can'};
-				if(!defined($method)) {
+				if(ref($spec->{'_stub'}) eq 'HASH') {
+					$mandatory_objects{$field} = _build_stub_object($spec->{'_stub'});
+					next;
+				}
+				my $can = $spec->{'can'};
+				my @methods = ref($can) eq 'ARRAY' ? @{$can} : (defined($can) ? ($can) : ());
+				if(!@methods) {
 					die "$field: type is object, but 'can' is not specified which is needed to mock the object";
 				}
 				if(!$class_simple_loaded) {
@@ -1062,7 +1073,7 @@ sub fuzz_inputs
 					};
 				}
 				my $simple_obj = new_ok('Class::Simple');
-				$simple_obj->$method(1);
+				$simple_obj->$_(1) for @methods;
 				$mandatory_objects{$field} = $simple_obj;
 			} elsif(($spec->{'type'} eq 'float') || ($spec->{'type'} eq 'number') || ($spec->{'type'} eq 'integer')) {
 				# As for strings: a value outside the list is not a valid filler

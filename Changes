@@ -49,6 +49,12 @@ Revision history for App-Test-Generator
 	- An optional numeric parameter with a default is no longer made
 	  required by arithmetic use or `+0`; a default assignment check no
 	  longer matches `=>`, `==` or `=~`
+	- Generated harnesses handle a validator object parameter whose `can`
+	  is a list (`can => [ 'selectall_arrayref', 'columns' ]`): every
+	  named method is stubbed, not just one.  A method that accepts the
+	  constructor's stand-in object gets that stand-in passed, and its
+	  `join_column` is pinned to the stub's column as a fixture.  This
+	  fixes the Database::Join::add_database failure in t/all-fuzz.t
 
 0.55	Fri Dec 18 02:22:17 PM EST 2026
 	[Enhancements]

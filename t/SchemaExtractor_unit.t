@@ -2553,6 +2553,92 @@ END_PM
 		'a deprecated forwarding alias returns what it forwards to');
 };
 
+subtest 'a validator object parameter with a can list gets the stand-in and join_column fixture' => sub {
+	my $src = <<'END_PM';
+package Joinish;
+
+use Carp qw(croak);
+use Params::Get ();
+use Params::Validate::Strict qw(validate_strict);
+
+sub new {
+	my ($class, @args) = @_;
+	my $args = validate_strict(
+		schema => {
+			databases   => { type => 'arrayref', required => 1 },
+			join_column => { type => 'string', optional => 1, default => 'entry' },
+		},
+		input => Params::Get::get_params(undef, @args),
+	);
+	croak 'databases is required' unless @{ $args->{databases} };
+	my $cols = $args->{databases}[0]->columns();
+	croak 'join_column is absent' unless grep { $_ eq $args->{join_column} } @{$cols};
+	return bless { %{$args} }, $class;
+}
+
+sub add_database {
+	my ($self, @args) = @_;
+	my $p = validate_strict(
+		schema => {
+			database    => {
+				type     => 'object',
+				optional => 1,
+				can      => [ 'selectall_arrayref', 'columns' ],
+			},
+			join_column => { type => 'string', optional => 1 },
+		},
+		input => Params::Get::get_params(undef, @args),
+	);
+	return 1 if $p->{database} && $p->{database}->can('columns');
+	return 1;
+}
+
+=head2 new
+
+=head4 Input
+
+    databases         => { type => 'arrayref', required => 1 }
+                        # One or more subclass of C<Database::Abstraction> objects.
+
+    join_column       => { type => 'string', optional => 1, default => 'entry' }
+                        # The column shared by every database.
+
+=cut
+
+1;
+END_PM
+
+	my ($pm, $tmpdir) = _make_pm($src, 'Joinish.pm');
+	my $out = File::Spec->catdir($tmpdir, 'schemas');
+	mkdir $out or die $!;
+	my $e = App::Test::Generator::SchemaExtractor->new(
+		input_file => $pm,
+		output_dir => $out,
+	);
+	my $schemas = $e->extract_all(no_write => 0);
+
+	my $add = $schemas->{add_database}{input};
+	is_deeply($add->{database}{can}, [ 'selectall_arrayref', 'columns' ],
+		'the validator can list is kept');
+	is($add->{database}{_stub}{isa}, 'Database::Abstraction',
+		'the database parameter carries the constructor stand-in');
+	is_deeply($add->{database}{_stub}{methods}{columns}, [ 'entry' ],
+		'which publishes the join column');
+	is_deeply($add->{database}{_stub}{methods}{selectall_arrayref}, [],
+		'and answers selectall_arrayref');
+	is_deeply($add->{join_column}{memberof}, [ 'entry' ],
+		'join_column is pinned to a column the stand-in publishes');
+	is($add->{join_column}{_constraint_source}{memberof}, 'fixture',
+		'as a fixture, not a documented domain');
+	ok($add->{join_column}{_fixture}, 'and it is marked as a fixture');
+
+	my $yaml = LoadFile(File::Spec->catfile($out, 'add_database.yml'));
+	is($yaml->{input}{database}{_stub}{isa}, 'Database::Abstraction',
+		'the stand-in is written to YAML');
+	is_deeply($yaml->{input}{join_column}{memberof}, [ 'entry' ],
+		'and the join_column fixture is written to YAML');
+};
+
 subtest 'types quoted in an Input hash dump' => sub {
 	my $src = <<'END_PM';
 package Quoted;

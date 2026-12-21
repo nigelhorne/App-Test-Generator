@@ -1253,6 +1253,36 @@ sub extract_all {
 		);
 		$self->_log('  STUB: stood in for ' . join(', ', sort keys %{$object_stubs})) if %{$object_stubs};
 
+		if(%{$object_stubs}) {
+			my ($stub) = values %{$object_stubs};
+			my $new_input = $schemas{new}{input} // {};
+			my $join_column = (ref($new_input->{join_column}) eq 'HASH'
+				&& ref($new_input->{join_column}{memberof}) eq 'ARRAY')
+				? $new_input->{join_column}{memberof}[0] : undef;
+			for my $method_name (keys %schemas) {
+				next if $method_name eq 'new';
+				my $input = $schemas{$method_name}{input} // {};
+				my $attached = 0;
+				for my $param (keys %{$input}) {
+					my $spec = $input->{$param};
+					next unless ref($spec) eq 'HASH' && ($spec->{type} // '') eq 'object';
+					my $can = $spec->{can};
+					my @can = ref($can) eq 'ARRAY' ? @{$can} : (defined($can) ? ($can) : ());
+					next unless grep { $_ eq 'columns' } @can;
+					next unless grep { $_ eq 'selectall_arrayref' } @can;
+					$spec->{_stub} = $stub;
+					$attached = 1;
+				}
+				next unless $attached && defined($join_column);
+				my $jc = $input->{join_column};
+				next unless ref($jc) eq 'HASH' && ($jc->{type} // '') eq 'string';
+				$jc->{memberof} = [ $join_column ];
+				$jc->{_constraint_source}{memberof} = 'fixture';
+				$jc->{_fixture} = 1;
+				$self->_log("  STUB: $method_name accepts the constructor's stand-in");
+			}
+		}
+
 		my $ctor_args = $self->_ctor_representative_args($schemas{new});
 		if (defined $ctor_args) {
 			for my $method_name (keys %schemas) {
@@ -11519,6 +11549,9 @@ sub _serialize_parameter_for_yaml {
 	# one, and a YAML scalar cannot describe it.
 	if(ref($param->{_stub_elements}) eq 'HASH') {
 		$cleaned{_stub_elements} = $param->{_stub_elements};
+	}
+	if(ref($param->{_stub}) eq 'HASH') {
+		$cleaned{_stub} = $param->{_stub};
 	}
 
 	# Remove internal fields.  The directory and existing-file semantics are
