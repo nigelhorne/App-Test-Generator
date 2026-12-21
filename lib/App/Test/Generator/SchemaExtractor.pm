@@ -4188,8 +4188,16 @@ PERL
 
 	my $pid = open3($wtr, $rdr, $err, $^X, '-T');
 
-	print $wtr $payload;
-	close $wtr;
+	# A child that exits without reading its payload (killed by its memory
+	# limit, or a broken perl) would otherwise kill this process with
+	# SIGPIPE.  A failed write needs no handling: the empty or non-JSON
+	# output below gives the POD and code types.
+	{
+		no autodie qw(close);
+		local $SIG{PIPE} = 'IGNORE' if exists $SIG{PIPE};
+		print $wtr $payload;
+		close $wtr;
+	}
 
 	# A child that hangs is stopped, and the types come from the POD and code
 	my ($stdout, $stderr);

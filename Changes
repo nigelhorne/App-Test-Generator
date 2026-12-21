@@ -39,6 +39,11 @@ Revision history for App-Test-Generator
 	  Capture::Tiny: the fuzzer reseeds the process, so File::Temp handed
 	  out a name from an earlier subtest whose file Windows was still
 	  deleting.  Each subtest now starts from a random seed
+	- SchemaExtractor with allow_signature_exec no longer dies of SIGPIPE
+	  when the child perl that compiles a signature_for exits without
+	  reading its input (killed by its memory limit, say): the types come
+	  from the POD and code, as for any other child failure.  It showed as
+	  t/integration.t being killed, about once in 25 runs
 	  Fixes https://www.cpantesters.org/cpan/report/799f201c-fb20-11f1-867f-a7459908f874
 	- An argument a routine passes to a helper in the same file, which calls
 	  a method on it, is typed object.  Database::BI::Controller::Canvas::
