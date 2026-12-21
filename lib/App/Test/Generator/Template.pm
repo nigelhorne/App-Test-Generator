@@ -178,6 +178,7 @@ foreach my $field (keys %input) {
 	next unless(($spec->{'semantic'} // '') eq 'directory');
 	require File::Temp;
 	$spec->{'memberof'} = [ File::Temp::tempdir(CLEANUP => 1) ];
+	$spec->{'_constraint_source'} = { %{ $spec->{'_constraint_source'} || {} }, memberof => 'directory' };
 	delete $spec->{$_} for qw(matches min max semantic);
 	$spec->{'_directory'} = 1;
 	# The list is a harness fixture, not a documented domain: there is no
@@ -1019,7 +1020,7 @@ sub fuzz_inputs
 	# Create a hash ref of the mandatory args
 	foreach my $field (keys %input) {
 		my $spec = $input{$field} || {};
-		if((ref($spec) eq 'HASH') && (!$spec->{optional})) {
+		if((ref($spec) eq 'HASH') && (!$spec->{optional} || $spec->{'_fixture'})) {
 			$all_optional = 0;
 			if($spec->{'type'} eq 'string') {
 				local $config{'test_undef'} = 0;
@@ -2645,7 +2646,7 @@ sub generate_tests
 			}
 
 			# 4) occasionally drop optional fields
-			if ($spec->{optional} && rand() < 0.25) {
+			if ($spec->{optional} && !$spec->{'_fixture'} && rand() < 0.25) {
 				delete $case_input{$field};
 			}
 			push @cases, { _input => \%case_input, status => 'OK' } if(keys %case_input);

@@ -3928,4 +3928,361 @@ subtest '_top_level_text' => sub {
 	}
 };
 
+subtest 'output union types do not assert a single type' => sub {
+	my $src = <<'END_PM';
+package UnionModule;
+
+=head2 redact
+
+=head3 API SPECIFICATION
+
+=head4 Output
+
+	{ type => [ 'hashref', 'arrayref', 'string', 'undef' ] }
+
+=cut
+
+sub redact {
+	my ($self, $value) = @_;
+	my $result = $value;
+	return $result;
+}
+
+=head2 count_or_undef
+
+=head3 API SPECIFICATION
+
+=head4 Output
+
+	{ type => [ 'integer', 'undef' ] }
+
+=cut
+
+sub count_or_undef {
+	my ($self, $value) = @_;
+	my $result = $value;
+	return $result;
+}
+
+=head2 alias_or_undef
+
+=head3 API SPECIFICATION
+
+=head4 Output
+
+	{ type => [ 'scalar', 'undef' ] }
+
+=cut
+
+sub alias_or_undef {
+	my ($self, $value) = @_;
+	my $result = $value;
+	return $result;
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'UnionModule.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+
+	my $union = $schemas->{redact}{output};
+	ok(!exists($union->{type}), 'a multi-type union has no single output type');
+	is($union->{optional}, 1, 'a union output is optional');
+	ok(!exists($union->{_union_output}), 'the internal union marker is not emitted');
+
+	my $integer = $schemas->{count_or_undef}{output};
+	is($integer->{type}, 'integer', 'one type plus undef keeps that type');
+	is($integer->{optional}, 1, 'and is optional because of undef');
+
+	my $scalar = $schemas->{alias_or_undef}{output};
+	is($scalar->{type}, 'string', 'the scalar alias maps to string');
+	is($scalar->{optional}, 1, 'and undef still makes it optional');
+};
+
+subtest 'numeric abs guards give symmetric bounds' => sub {
+	my $src = <<'END_PM';
+package GuardModule;
+
+use Carp qw(croak);
+
+=head2 latitude
+
+=head3 API SPECIFICATION
+
+=head4 INPUT
+
+	{ lat => { type => 'number' } }
+
+=cut
+
+sub latitude {
+	my ($self, %args) = @_;
+	my $lat = $args{lat};
+	croak 'Latitude out of range' if abs($lat) > 90;
+	return $lat;
+}
+
+=head2 level
+
+=head3 API SPECIFICATION
+
+=head4 INPUT
+
+	{ level => { type => 'integer' } }
+
+=cut
+
+sub level {
+	my ($self, %args) = @_;
+	my $level = $args{level};
+	croak 'Level out of range' unless abs($level) <= 5;
+	return $level;
+}
+
+=head2 count
+
+=head3 API SPECIFICATION
+
+=head4 INPUT
+
+	{ count => { type => 'integer' } }
+
+=cut
+
+sub count {
+	my ($self, %args) = @_;
+	my $count = $args{count};
+	croak 'Count out of range' if abs($count) >= 10;
+	return $count;
+}
+
+=head2 compound
+
+=head3 API SPECIFICATION
+
+=head4 INPUT
+
+	{ x => { type => 'number' }, flag => { type => 'boolean', optional => 1 } }
+
+=cut
+
+sub compound {
+	my ($self, %args) = @_;
+	my $x = $args{x};
+	croak 'Bad x' if abs($x) > 5 && $args{flag};
+	return $x;
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'GuardModule.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+
+	my $lat = $schemas->{latitude}{input}{lat};
+	is($lat->{type}, 'number', 'an abs guard gives a number type');
+	is($lat->{min}, -90, 'abs > 90 has a symmetric minimum');
+	is($lat->{max}, 90, 'abs > 90 has a symmetric maximum');
+
+	my $level = $schemas->{level}{input}{level};
+	is($level->{min}, -5, 'unless abs <= 5 accepts the minimum');
+	is($level->{max}, 5, 'unless abs <= 5 accepts the maximum');
+
+	my $count = $schemas->{count}{input}{count};
+	is($count->{min}, -9, 'a strict integer abs guard excludes the bound itself from the minimum');
+	is($count->{max}, 9, 'a strict integer abs guard excludes the bound itself from the maximum');
+
+	my $x = $schemas->{compound}{input}{x};
+	ok(!exists($x->{min}) && !exists($x->{max}),
+		'a compound condition does not invent a bound for x');
+};
+
+subtest 'an inherited parent constructor is serialized as new: ~' => sub {
+	my $src = <<'END_PM';
+package ChildModule;
+
+use parent 'ParentModule';
+
+sub value {
+	my $self = shift;
+	return $self->{value};
+}
+
+1;
+END_PM
+
+	my ($pm, $tmpdir) = _make_pm($src, 'ChildModule.pm');
+	my $out = File::Spec->catdir($tmpdir, 'schemas');
+	my $e = App::Test::Generator::SchemaExtractor->new(
+		input_file => $pm,
+		output_dir => $out,
+	);
+	my $schemas = $e->extract_all(no_write => 0);
+
+	is($schemas->{value}{new}, 'ParentModule',
+		'an instance method without its own new records the parent constructor');
+
+	my $yaml = do {
+		open my $fh, '<', File::Spec->catfile($out, 'value.yml') or die $!;
+		local $/;
+		<$fh>;
+	};
+	like($yaml, qr/^new: ~$/m, 'the parent constructor becomes new: ~');
+	unlike($yaml, qr/^new: ParentModule$/m, 'the parent class name is not written as a constructor');
+};
+
+subtest 'exit and computed-file bodies are skipped with reasons' => sub {
+	my $src = <<'END_PM';
+package SkipModule;
+
+use Carp qw(croak);
+
+sub quit_now {
+	my ($self) = @_;
+	exit 1;
+}
+
+sub cached_data {
+	my ($self) = @_;
+	my $path = $self->data_file();
+	croak "Can't open $path: $!" unless -e $path;
+	open my $fh, '<', $path or die "Can't open $path: $!";
+	local $/;
+	return <$fh>;
+}
+
+sub load_cached_data {
+	my ($self) = @_;
+	return $self->cached_data();
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'SkipModule.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+
+	is($schemas->{quit_now}{skip}, 'exits the process, which a fuzzer cannot capture',
+		'exit is skipped with the process-exit reason');
+	is($schemas->{cached_data}{skip}, 'needs an existing data file whose path it computes',
+		'a path computed from the object is skipped with the data-file reason');
+	like($schemas->{load_cached_data}{skip} // '',
+		qr/^calls cached_data\(\), which is skipped: needs an existing data file/,
+		'a caller inherits the computed-file skip');
+};
+
+subtest 'arrayref elements checked against a regex get a string element schema' => sub {
+	my $src = <<'END_PM';
+package ElementModule;
+
+use Carp qw(croak);
+use Readonly;
+
+Readonly my $COUNTRY_CODE => qr/\A[A-Za-z]{2}\z/;
+
+=head2 countries
+
+=head3 API SPECIFICATION
+
+=head4 INPUT
+
+	{ countries => { type => 'arrayref' } }
+
+=cut
+
+sub countries {
+	my ($countries) = @_;
+	foreach my $code (grep { length } @{$countries}) {
+		croak "Invalid country code '$code'" if $code !~ $COUNTRY_CODE;
+	}
+	return 1;
+}
+
+=head2 digits
+
+=head3 API SPECIFICATION
+
+=head4 INPUT
+
+	{ digits => { type => 'arrayref' } }
+
+=cut
+
+sub digits {
+	my ($digits) = @_;
+	foreach my $digit (@{$digits}) {
+		croak "Invalid digit '$digit'" if $digit !~ /\A[0-9]+\z/;
+	}
+	return 1;
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'ElementModule.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+
+	is_deeply($schemas->{countries}{input}{countries}{schema},
+		{ type => 'string', matches => '\A[A-Za-z]{2}\z' },
+		'a Readonly regex gives the arrayref element schema');
+	is_deeply($schemas->{digits}{input}{digits}{schema},
+		{ type => 'string', matches => '\A[0-9]+\z' },
+		'a literal regex gives the arrayref element schema');
+};
+
+subtest '-d checks mark a parameter as a directory' => sub {
+	my $src = <<'END_PM';
+package DirCheckModule;
+
+use Carp qw(croak);
+
+=head2 scan_path
+
+=head3 API SPECIFICATION
+
+=head4 INPUT
+
+	{ dir => { type => 'string' } }
+
+=cut
+
+sub scan_path {
+	my ($self, $dir) = @_;
+	croak 'Not a directory' unless -d $dir;
+	return $dir;
+}
+
+=head2 scan_named
+
+=head3 API SPECIFICATION
+
+=head4 INPUT
+
+	{ root => { type => 'string' }, label => { type => 'string' } }
+
+=cut
+
+sub scan_named {
+	my ($self, %args) = @_;
+	croak 'Not a directory' unless -d $args{root};
+	return $args{label};
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'DirCheckModule.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+
+	is($schemas->{scan_path}{input}{dir}{semantic}, 'directory',
+		'-d $dir marks the scalar parameter as a directory');
+	is($schemas->{scan_path}{input}{dir}{type}, 'string', 'and it is a string');
+	is($schemas->{scan_named}{input}{root}{semantic}, 'directory',
+		'-d $args{root} marks the named parameter as a directory');
+	is($schemas->{scan_named}{input}{root}{type}, 'string', 'and it is a string');
+	ok(!exists($schemas->{scan_named}{input}{label}{semantic}),
+		'a parameter not passed to -d is not marked as a directory');
+};
+
 done_testing();

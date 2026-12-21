@@ -5,6 +5,25 @@ Revision history for App-Test-Generator
 	- bin/run-all-fuzz shows the failure diagnostics of a failing suite and
 	  the FAILED rows of its summary table, instead of the last 40 lines of
 	  the log, which were only the table
+	- SchemaExtractor reads union output types written as an arrayref
+	  (`{ type => [ 'hashref', 'arrayref', 'string', 'undef' ] }`).  A
+	  union of more than one type asserts no single output type and is
+	  optional; one type plus `undef` keeps that type and is optional
+	  (Database::Abstraction::import, Web::VWF::Utils::redact_config)
+	- Numeric guards such as `croak ... if abs($lat) > 90` give symmetric
+	  `min` and `max` bounds, including the strict integer case
+	- An arrayref whose elements a loop checks against a regex (a literal,
+	  or a `Readonly` / `use constant` pattern) gets a string element
+	  schema with that `matches` pattern
+	- A `-d` test marks the parameter as `semantic => 'directory'`, for a
+	  scalar or a named hash entry, and a formal input table keeps `can`
+	  and `semantic` fields
+	- A routine that calls `exit`, or computes a file path and opens it,
+	  is skipped with a reason; a method that calls a skipped sibling is
+	  skipped too.  An inherited parent constructor is serialized as
+	  `new: ~`
+	- An optional directory fixture is always passed by the generated
+	  tests, not dropped as other optional fields are
 	[Bug fixes]
 	- A routine whose POD says it returns `undef` no longer gets an output
 	  type of `string`: the extractor accepted `undef` from the POD and
@@ -25,6 +44,11 @@ Revision history for App-Test-Generator
 	  the returned expression counts
 	- An Output section that reads "The hashref C<...> returns." gives a
 	  hashref output; only "A", "An" or no article was accepted before
+	- A returned variable assigned an empty `{}` or `[]` gives output
+	  `hashref` or `arrayref`, not `scalar`
+	- An optional numeric parameter with a default is no longer made
+	  required by arithmetic use or `+0`; a default assignment check no
+	  longer matches `=>`, `==` or `=~`
 
 0.55	Fri Dec 18 02:22:17 PM EST 2026
 	[Enhancements]
