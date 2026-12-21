@@ -55,6 +55,19 @@ Revision history for App-Test-Generator
 	  constructor's stand-in object gets that stand-in passed, and its
 	  `join_column` is pinned to the stub's column as a fixture.  This
 	  fixes the Database::Join::add_database failure in t/all-fuzz.t
+	- A routine whose POD says it is a class method ("This is a
+	  B<class method>") is called with the package as invocant, even when
+	  its INPUT table names only the arguments and the sub discards the
+	  invocant (`my (undef, $dir) = @_`).  Database::BI::Model::Geocode::
+	  file_cache was called without its invocant, so its argument was
+	  undef and every call croaked
+	- An Output section that starts with a link to an unqualified class
+	  ("A L<CHI> object ...") gives output type object, not string, so the
+	  harness does not reject the object the routine returns
+	- A numeric comparison used as a ternary condition (`$y >= 0 ? $y :
+	  $y - 399`) no longer becomes a min or max bound.  Database::BI::Util::
+	  days_from_civil got a minimum year of 0 and expected negative years
+	  to die, though the routine returns a number for them
 
 0.55	Fri Dec 18 02:22:17 PM EST 2026
 	[Enhancements]

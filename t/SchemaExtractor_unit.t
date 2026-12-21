@@ -2553,6 +2553,101 @@ END_PM
 		'a deprecated forwarding alias returns what it forwards to');
 };
 
+subtest 'a comparison in a ternary condition yields no inferred bound' => sub {
+	my $src = <<'END_PM';
+package Calendarish;
+
+=head2 days_from_civil
+
+=head4 INPUT
+
+    $y : integer, the year
+
+=cut
+
+sub days_from_civil {
+	my ($y) = @_;
+	my $era = int(($y >= 0 ? $y : $y - 399) / 400);
+	return $era;
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'Calendarish.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+	my $y = $schemas->{days_from_civil}{input}{y};
+
+	ok(!exists($y->{min}), 'the ternary condition is not a minimum');
+	ok(!exists($y->{max}), 'nor a maximum');
+};
+
+subtest 'a POD link to an unqualified class in an Output section is an object' => sub {
+		my $src = <<'END_PM';
+package Cacheish;
+
+=head2 file_cache
+
+=head4 OUTPUT
+
+A L<CHI> object (the C<File> driver), for the C<cache> option of C<new()>.
+
+=cut
+
+sub file_cache {
+	return _file_cache_at(@_);
+}
+
+1;
+END_PM
+
+		my ($pm) = _make_pm($src, 'Cacheish.pm');
+		my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+
+		is($schemas->{file_cache}{output}{type}, 'object',
+			'L<CHI> names an object, not a string');
+	};
+
+subtest 'a POD class-method sentence makes a discarded invocant a class method' => sub {
+	my $src = <<'END_PM';
+package Geocodeish;
+
+use Carp qw(croak);
+
+=head2 file_cache
+
+Return a cache under the model directory.
+
+This is a B<class method>.
+
+=head3 API SPECIFICATION
+
+=head4 INPUT
+
+    $model_dir => string, required; an existing directory
+
+=cut
+
+sub file_cache {
+	my (undef, $dir) = @_;
+	croak 'not a directory' unless defined($dir) && !ref($dir) && -d $dir;
+	return $dir;
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'Geocodeish.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+
+	is($schemas->{file_cache}{invocant}, 'class',
+		'the documented class method is called with the package as invocant');
+	ok(exists($schemas->{file_cache}{input}{model_dir}),
+		'and its documented argument still has position 0');
+	is($schemas->{file_cache}{input}{model_dir}{position}, 0,
+		'because the discarded invocant is not a parameter');
+};
+
 subtest 'a validator object parameter with a can list gets the stand-in and join_column fixture' => sub {
 	my $src = <<'END_PM';
 package Joinish;

@@ -4890,6 +4890,13 @@ sub _pod_documents_class_invocant {
 	my ($self, $pod) = @_;
 
 	return 0 unless defined($pod) && length($pod);
+
+	# Prose can state the invocant when the INPUT table names only the
+	# arguments, as Geocode::file_cache does ("This is a B<class method>").
+	# A code span may be an error message ("Reset is a class method").
+	(my $prose = $pod) =~ s/\bC<[^<>]*>/''/g;
+	return 1 if $prose =~ /\b(?:is|are)\s+(?:a\s+|an\s+)?(?:B<)?class\s+methods?\b/i;
+
 	return 0 unless $pod =~ /=head[34]\s+Input\b(.*?)(?==head|\z)/si;
 
 	# `$class   SCALAR   the class (called as a class method)` and
@@ -5667,8 +5674,8 @@ sub _analyze_output_from_pod {
 				my $word = lc($1);
 				$output->{type} = ($word =~ /^array|^list/) ? 'arrayref' : 'hashref';
 				$self->_log("  OUTPUT: type '$output->{type}' from =head4 Output shape");
-			} elsif($block =~ /\A(?:An?\s+)?L<[A-Z]\w*(?:::\w+)+>/) {
-				# "An L<LWP::UserAgent>, ..."
+			} elsif($block =~ /\A(?:An?\s+)?L<[A-Z]\w*(?:::\w+)*>/) {
+				# "An L<LWP::UserAgent>, ..." or "A L<CHI> object ..."
 				$output->{type} = 'object';
 				$self->_log("  OUTPUT: type 'object' from =head4 Output link to a class");
 			}
@@ -9092,7 +9099,9 @@ sub _comparison_is_compound {
 	}
 	my ($tail) = substr($code, $end) =~ /\A([^;{}]*)/;
 
-	return (substr($code, $from, $end - $from) . ($tail // '')) =~ /&&|\|\||\s(?:and|or)\s/ ? 1 : 0;
+	return 1 if (substr($code, $from, $end - $from) . ($tail // '')) =~ /&&|\|\||\s(?:and|or)\s/;
+	return 1 if ($tail // '') =~ /\A\)*\s*\?/;
+	return 0;
 }
 
 # Return ([ $op, $value ], ...) for the numeric bounds a guard condition
