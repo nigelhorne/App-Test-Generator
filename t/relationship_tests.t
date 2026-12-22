@@ -356,7 +356,7 @@ subtest '_detect_dependencies() detects "if $x && !$y" directly' => sub {
 	ok($rel, 'found a dependency-type relationship');
 	is($rel->{param}, 'port', 'correct dependent parameter');
 	is($rel->{requires}, 'host', 'correct required parameter');
-	};
+};
 
 subtest 'POD Input prose yields required_group and alternatives relationships' => sub {
 	my $pod_module = File::Spec->catfile($tempdir, 'PodRelationshipTest.pm');

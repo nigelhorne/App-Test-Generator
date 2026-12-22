@@ -52,7 +52,7 @@ use Exporter 'import';
 
 our @EXPORT_OK = qw(generate);
 
-our $VERSION = '0.56';
+our $VERSION = '0.57';
 
 Readonly my $DEFAULT_ITERATIONS      => 30;
 Readonly my $DEFAULT_PROPERTY_TRIALS => 1000;
@@ -183,7 +183,7 @@ App::Test::Generator - Fuzz Testing, Mutation Testing, LCSAJ Metrics and Test Da
 
 =head1 VERSION
 
-Version 0.56
+Version 0.57
 
 =head1 SYNOPSIS
 
@@ -2623,10 +2623,16 @@ sub generate
 	# example a file the routine parses).  The harness then has nothing to
 	# assert and says so instead of failing on a call it cannot make.
 	my $skip_reason = $schema->{skip};
-	if(ref($skip_reason)) {
-		$skip_reason = (ref($skip_reason) eq 'HASH')
-			? join(', ', sort keys %{$skip_reason})
-			: "$skip_reason";
+	# A hand-written schema may give skip as a mapping: its reason key, or
+	# else its keys, are the reason.
+	if(ref($skip_reason) eq 'HASH') {
+		$skip_reason = defined($skip_reason->{reason})
+			? "$skip_reason->{reason}"
+			: join(', ', sort keys %{$skip_reason});
+	} elsif(ref($skip_reason) eq 'ARRAY') {
+		$skip_reason = join(', ', map { $_ // '' } @{$skip_reason});
+	} elsif(ref($skip_reason)) {
+		$skip_reason = "$skip_reason";
 	}
 
 	# The generated harness needs the seed both to seed Perl's RNG (which the

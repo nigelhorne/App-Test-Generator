@@ -652,4 +652,34 @@ subtest 'a skip schema plans skip_all in a BEGIN block' => sub {
 	like($stdout, qr/1\.\.0 # SKIP .*it's not a file/, 'the harness reports the skip reason');
 };
 
+subtest 'a skip mapping gives its reason key, or else its keys' => sub {
+	my $dir = tempdir(CLEANUP => 1);
+	for my $case (
+		[ { reason => 'needs a live database' }, qr/needs a live database/, 'the reason key' ],
+		[ { 'needs a socket' => 1, 'needs root' => 1 }, qr/needs a socket, needs root/, 'the keys, sorted' ],
+		[ [ 'one', 'two' ], qr/one, two/, 'a list, joined' ],
+	) {
+		my ($skip, $expect, $label) = @{$case};
+		my $harness = File::Spec->catfile($dir, 'skip_map.t');
+		capture(sub {
+			App::Test::Generator->generate(
+				schema => {
+					module   => 'My::Fake',
+					function => 'run',
+					input    => {},
+					output   => { type => 'string' },
+					skip     => $skip,
+				},
+				output_file => $harness,
+				quiet       => 1,
+			);
+		});
+		open my $fh, '<', $harness or die "cannot read $harness: $!";
+		my $src = do { local $/; <$fh> };
+		close $fh;
+		like($src, qr/plan skip_all => .*$expect/, $label);
+		unlike($src, qr/plan skip_all => [^\n]*(?:HASH|ARRAY)\(0x[0-9a-f]/, "$label: no reference address");
+	}
+};
+
 done_testing();

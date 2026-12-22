@@ -1,4 +1,4 @@
-# commit: 64490949d27b4253f149e53764858a244edac556
+# commit: a1846642d4f935025af3beb9fbb4c403875e7ea5
 ---
 clear_miss_cache:
   config:
@@ -37,13 +37,16 @@ geocode:
       optional: 1
       type: arrayref
     location:
+      _constraint_source:
+        matches: input_spec
       _source: input_spec
+      matches: (?s:\A(?=.*\D).+\z)
       optional: 1
       type: string
     on_error:
       _constraint_source:
-        memberof: pod
-      _source: pod
+        memberof: input_spec
+      _source: input_spec
       memberof:
       - croak
       - undef
@@ -54,7 +57,10 @@ geocode:
       optional: 1
       type: string
     scantext:
+      _constraint_source:
+        matches: input_spec
       _source: input_spec
+      matches: (?s:\A(?=.*\D).+\z)
       optional: 1
       type: string
   module: Geo::Coder::Free
@@ -92,7 +98,12 @@ geocode_many:
   function: geocode_many
   input:
     on_error:
+      _constraint_source:
+        memberof: input_spec
       _source: input_spec
+      memberof:
+      - croak
+      - undef
       named: 1
       optional: 1
       type: string
@@ -183,15 +194,17 @@ reverse_geocode:
   function: reverse_geocode
   input:
     latlng:
+      _constraint_source:
+        matches: input_spec
       _source: input_spec
+      matches: \A-?[0-9]+\.?[0-9]*,-?[0-9]+\.?[0-9]*\z
       optional: 0
       type: string
   module: Geo::Coder::Free
   new: {}
   output:
-    isa: Geo::Location::Point
     optional: 1
-    type: object
+    type: string
 run:
   config:
     close_stdin: 1

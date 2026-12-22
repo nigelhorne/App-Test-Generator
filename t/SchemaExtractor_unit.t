@@ -4629,4 +4629,112 @@ END_PM
 		'a parameter not passed to -d is not marked as a directory');
 };
 
+subtest 'a POD bullet list names only its parameters' => sub {
+	my $src = <<'END_PM';
+package BulletList;
+
+=head2 read_lines
+
+Parameters:
+
+- C<$file>: an existing file (required)
+- count (integer, optional): how many lines to read
+- lat, lon: the position, in degrees
+
+=cut
+
+sub read_lines {
+	my ($self, %args) = @_;
+	return $args{file};
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'BulletList.pm');
+	my $input = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1)->{read_lines}{input};
+
+	cmp_deeply([ sort keys %{$input} ], [ qw(count file lat lon) ],
+		'POD formatting and parenthesised words are not parameters');
+	is($input->{count}{type}, 'integer', 'the type in parentheses is used');
+	is($input->{count}{optional}, 1, 'optional in parentheses is used');
+	is($input->{file}{semantic}, 'existing_file', 'an existing file is marked');
+	is($input->{lat}{type}, 'number', 'degrees are a number');
+};
+
+subtest 'formal spec matches keeps qr modifiers, and prose does not hide a class method' => sub {
+	my $src = <<'END_PM';
+package SpecPattern;
+
+=head2 code
+
+=head4 Input
+
+  {
+    code => { type => 'string', matches => qr/^[a-z]+$/i },
+  }
+
+=cut
+
+sub code {
+	my ($self, %args) = @_;
+	return $args{code};
+}
+
+=head2 build
+
+=head4 Input
+
+Note: the class is passed by the caller.
+
+  { size => { type => 'integer' } }
+
+=cut
+
+sub build {
+	my ($class, %args) = @_;
+	return $args{size};
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'SpecPattern.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+
+	is($schemas->{code}{input}{code}{matches}, '(?i:^[a-z]+$)', 'the /i modifier is kept inline');
+	like('ABC', qr/$schemas->{code}{input}{code}{matches}/, 'and still matches upper case');
+	is($schemas->{build}{invocant}, 'class', 'a "Note:" line is not a positional input table');
+};
+
+subtest 'POD alternatives may mark their names with C<>' => sub {
+	my $src = <<'END_PM';
+package MarkedAlternatives;
+
+=head2 locate
+
+=head4 Input
+
+  { latlng => { type => 'string', optional => 1 },
+    lat => { type => 'number', optional => 1 },
+    lon => { type => 'number', optional => 1 } }
+
+C<latlng> or C<lat>+C<lon> required.
+
+=cut
+
+sub locate {
+	my ($self, %args) = @_;
+	return 1;
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'MarkedAlternatives.pm');
+	my $rels = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1)->{locate}{relationships} // [];
+	my ($alt) = grep { $_->{type} eq 'alternatives' } @{$rels};
+	cmp_deeply($alt ? $alt->{params} : undef, [ ['latlng'], ['lat', 'lon'] ], 'C<> around the names is read');
+};
+
 done_testing();
