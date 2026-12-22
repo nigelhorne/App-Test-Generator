@@ -112,7 +112,9 @@ use Encode qw(decode_utf8);
 use Unicode::Normalize ();
 use Test::Most;
 [% IF skip_reason %]
-	plan skip_all => '[% skip_reason %]';
+BEGIN {
+	plan skip_all => [% skip_reason_quoted %];
+}
 [% END %]
 use Test::Returns 0.03;
 use Unicode::GCString;
@@ -577,6 +579,30 @@ sub _random_value_for_spec
 
 	carp("unhandled element type '$type'; using undef");
 	return undef;
+}
+
+# A valid value for a relationship test: honour a documented pattern or value
+# list so the relationship is tested with arguments the routine accepts.
+sub _valid_value_for_spec
+{
+	my ($spec) = @_;
+
+	$spec = { type => $spec } if(defined($spec) && !ref($spec));
+	$spec = {} unless ref($spec) eq 'HASH';
+	my $type = $spec->{type} // 'string';
+
+	if(_has_memberof($spec)) {
+		return _pick_from($spec->{memberof});
+	}
+	if(defined(my $re = $spec->{matches})) {
+		$re = qr/$re/ if(ref($re) ne 'Regexp');
+		my $str = _random_string_matching($re, _length_bounds($spec));
+		return $str if defined($str);
+	}
+	if($type eq 'string') {
+		return 'test_value';
+	}
+	return _random_value_for_spec($spec);
 }
 
 sub _random_array_for_spec
@@ -1107,6 +1133,37 @@ sub fuzz_inputs
 		# %mandatory_args = %{$foundation};
 	# }
 	my %mandatory_args = (%mandatory_strings, %mandatory_objects, %mandatory_numbers);
+
+	# Required groups and alternatives must be satisfied by the shared filler,
+	# otherwise every unrelated case would violate the relationship.
+	foreach my $rel (@relationships) {
+		my $rel_type = $rel->{type} // '';
+		if($rel_type eq 'required_group') {
+			my @params = @{ $rel->{params} // [] };
+			next unless @params;
+			$all_optional = 0;
+			my $satisfied = grep { exists($mandatory_args{$_}) && defined($mandatory_args{$_}) } @params;
+			next if $satisfied;
+			my ($pick) = grep { exists($input{$_}) } @params;
+			$pick //= $params[0];
+			$mandatory_args{$pick} = exists($input{$pick})
+				? (_valid_value_for_spec($input{$pick}) // 'val')
+				: 'val';
+		} elsif($rel_type eq 'alternatives') {
+			$all_optional = 0;
+			my @alts = @{ $rel->{params} // [] };
+			my $satisfied = grep {
+				ref($_) eq 'ARRAY' && @{$_} && !grep { !exists($mandatory_args{$_}) || !defined($mandatory_args{$_}) } @{$_};
+			} @alts;
+			next if $satisfied;
+			for my $member (@{ $alts[0] // [] }) {
+				next if exists($mandatory_args{$member}) && defined($mandatory_args{$member});
+				$mandatory_args{$member} = exists($input{$member})
+					? (_valid_value_for_spec($input{$member}) // 'val')
+					: 'val';
+			}
+		}
+	}
 
 	if(($all_optional) || ((scalar keys %input) > 1)) {
 		# Basic test cases
@@ -2539,6 +2596,7 @@ sub generate_tests
 	# Build a test of the mandatory args
 	push @cases, { _input => \%mandatory_args, status => 'OK' } if(keys %mandatory_args);
 
+	my $relationship_tests_done = 0;
 	for (1..[% iterations_code %]) {
 		# One by one change each of the mandatory fields
 		foreach my $field (keys %input) {
@@ -2692,7 +2750,7 @@ sub generate_tests
 					diag("semantic type $semantic is not yet supported");
 				}
 			}
-			if(@relationships) {
+			if(@relationships && !$relationship_tests_done++) {
 				diag('Run relationship tests') if($ENV{'TEST_VERBOSE'});
 
 				foreach my $rel (@relationships) {
@@ -2734,10 +2792,42 @@ sub generate_tests
 							$positions
 						);
 						# Each alone — should live
+						my %without_group = %mandatory_args;
+						delete @without_group{@params};
 						foreach my $p (@params) {
+							my $value = exists($input{$p})
+								? (_valid_value_for_spec($input{$p}) // 'val')
+								: 'val';
 							run_test(
 								{ _DESCRIPTION => "required_group: only $p given" },
-								{ %mandatory_args, $p => 'val' },
+								{ %without_group, $p => $value },
+								\%output,
+								$positions
+							);
+						}
+
+					} elsif($type eq 'alternatives') {
+						my @alts = @{ $rel->{params} // [] };
+						my @all = map { ref($_) eq 'ARRAY' ? @{$_} : ($_) } @alts;
+						my %none = map { $_ => undef } @all;
+						run_test(
+							{ _STATUS => 'DIES',
+							  _DESCRIPTION => 'alternatives: none given' },
+							{ %mandatory_args, %none },
+							\%output,
+							$positions
+						);
+						foreach my $alt (@alts) {
+							my @members = ref($alt) eq 'ARRAY' ? @{$alt} : ($alt);
+							my %case = (%mandatory_args, %none);
+							for my $p (@members) {
+								$case{$p} = exists($input{$p})
+									? (_valid_value_for_spec($input{$p}) // 'val')
+									: 'val';
+							}
+							run_test(
+								{ _DESCRIPTION => 'alternatives: ' . join('+', @members) . ' given' },
+								\%case,
 								\%output,
 								$positions
 							);
@@ -3173,14 +3263,19 @@ sub run_test
 			require Data::Dumper;
 			diag('result: ', Data::Dumper::Dumper($result));
 		}
-		if(($output->{type} // '') eq 'boolean') {
+		my $validation_output = $output;
+		if($output->{'_context_aware'} && (($output->{type} // '') ne 'array')
+		   && ref($output->{'_scalar_context'}) eq 'HASH') {
+			$validation_output = { %{$output}, %{$output->{'_scalar_context'}} };
+		}
+		if(($validation_output->{type} // '') eq 'boolean') {
 			# Perl has no boolean type: a routine documented to return a
 			# boolean may return 1 or '' (defined() returns ''), and the
 			# contract is truthiness.  What it must not return is a
 			# reference, which is what a strict 0/1 check was rejecting.
 			ok(!ref($result), 'output is a boolean');
 		} else {
-			returns_ok($result, $output, 'output validates');
+			returns_ok($result, $validation_output, 'output validates');
 		}
 		if(((!defined($status)) || ($status eq 'OK')) && defined($result)) {
 			is(

@@ -41,7 +41,12 @@ geocode:
       optional: 1
       type: string
     on_error:
-      _source: input_spec
+      _constraint_source:
+        memberof: pod
+      _source: pod
+      memberof:
+      - croak
+      - undef
       optional: 1
       type: string
     region:
@@ -68,6 +73,13 @@ geocode:
     _scalar_context:
       type: scalar
     type: array
+  relationships:
+  - description: Must specify either location or scantext
+    logic: or
+    params:
+    - location
+    - scantext
+    type: required_group
 geocode_many:
   config:
     close_stdin: 1
@@ -81,15 +93,18 @@ geocode_many:
   input:
     on_error:
       _source: input_spec
+      named: 1
       optional: 1
       type: string
     region:
       _source: input_spec
+      named: 1
       optional: 1
       type: string
     values:
       _source: input_spec
       optional: 0
+      position: 0
       type: arrayref
   module: Geo::Coder::Free
   new: {}
@@ -112,16 +127,20 @@ new:
       optional: 1
       type: object
     directory:
+      _note: Existing directory
       _source: input_spec
       optional: 1
+      semantic: directory
       type: string
     libpostal:
       _source: input_spec
       optional: 1
       type: boolean
     openaddr:
+      _note: Existing directory
       _source: input_spec
       optional: 1
+      semantic: directory
       type: string
   module: Geo::Coder::Free
   output:
@@ -138,13 +157,10 @@ provenance:
     test_undef: 0
   function: provenance
   input:
-    dist:
-      _source: pod
-      optional: 0
-      type: string
     point:
       _source: input_spec
       optional: 1
+      position: 0
       type: hashref
   module: Geo::Coder::Free
   new: {}
@@ -173,6 +189,8 @@ reverse_geocode:
   module: Geo::Coder::Free
   new: {}
   output:
+    isa: Geo::Location::Point
+    optional: 1
     type: object
 run:
   config:
@@ -194,6 +212,8 @@ run:
   new: {}
   output:
     type: boolean
+  skip: looks up a location that generated data does not guarantee and croaks if nothing
+    is found
 ua:
   config:
     close_stdin: 1

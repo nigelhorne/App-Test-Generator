@@ -6132,6 +6132,7 @@ subtest 'SchemaExtractor - reading arguments out of prose' => sub {
 
 	cmp_deeply($se->_prose_memberof($_->[0]), $_->[1], $_->[0]) for (
 		[ 'One of: red, green or blue.', [ qw(red green blue) ] ], [ q{'json' or 'xml'}, [ qw(json xml) ] ], [ 'Either C<get> or C<post>. Default is 5.', [ qw(get post) ] ],
+		[ 'exactly C<foo> or C<bar>', [ qw(foo bar) ] ], [ q{exactly 'json' or 'xml'}, [ qw(json xml) ] ], [ 'C<string> or C<integer>', [ qw(string integer) ] ],
 	);
 	is($se->_prose_memberof($_), undef, 'no list in: ' . ($_ // 'undef')) for (
 		undef, '', 'string or undef', 'hashref or arrayref', 'One of: red', 'One of: the things described above, or other things', 'red, green and blue things', 'one of: ' . join(', ', 1 .. 21),

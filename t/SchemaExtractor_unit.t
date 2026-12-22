@@ -1914,6 +1914,59 @@ END_PM
 	is($json->{invocant}, 'class', 'a documented $class makes the routine a class method');
 };
 
+subtest 'code infers a class invocant unless a positional input table controls the shape' => sub {
+	my $src = <<'END_PM';
+package InvocantSpec;
+
+=head2 positional
+
+=head4 Input
+
+  id : string
+
+=cut
+
+sub positional {
+	my ($class, $id) = @_;
+	return $id;
+}
+
+=head2 named
+
+=head4 Input
+
+  { id => { type => 'string' } }
+
+=cut
+
+sub named {
+	my ($class, %args) = @_;
+	return $args{id};
+}
+
+=head2 new
+
+=cut
+
+sub new {
+	my ($class, %args) = @_;
+	return bless {}, $class;
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'InvocantSpec.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+
+	ok(!exists($schemas->{positional}{invocant}),
+		'a positional input table keeps its first column a parameter despite the $class unpacking');
+	is($schemas->{named}{invocant}, 'class',
+		'a named spec with $class unpacked first is a class method');
+	ok(!exists($schemas->{new}{invocant}),
+		'new is not marked as an ordinary class method');
+};
+
 subtest 'a helper block after the subs, method holders and variable regexes' => sub {
 	my $src = <<'END_PM';
 package LaterModule;
@@ -3606,6 +3659,48 @@ END_PM
 	is($schemas->{previous}{input}{name}{optional}, 0, 'a default for $self->{name} is not a default for $name');
 };
 
+subtest 'prose member lists accept marked type words and an exactly prefix' => sub {
+	my $src = <<'END_PM';
+package ProseLists;
+
+=head2 choose
+
+=over 4
+
+=item C<$kind>
+
+C<string> or C<integer>
+
+=item C<$style>
+
+exactly C<plain> or C<fancy>.
+
+=item C<$who>
+
+Username or email of the person.
+
+=back
+
+=cut
+
+sub choose {
+	my ($self, $kind, $style, $who) = @_;
+	return 1;
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'ProseLists.pm');
+	my $input = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1)->{choose}{input};
+
+	is_deeply($input->{kind}{memberof}, [qw(string integer)],
+		'marked words that are also type names still form a member list');
+	is_deeply($input->{style}{memberof}, [qw(plain fancy)],
+		'an exactly prefix before a marked list is ignored');
+	ok(!exists($input->{who}{memberof}), 'unmarked prose is not a member list');
+};
+
 subtest 'prose is not a member list or a constraint' => sub {
 	my $src = <<'END_PM';
 package ProseLike;
@@ -4410,6 +4505,74 @@ END_PM
 	is_deeply($schemas->{digits}{input}{digits}{schema},
 		{ type => 'string', matches => '\A[0-9]+\z' },
 		'a literal regex gives the arrayref element schema');
+};
+
+subtest 'an isa class is removed when the output type is not an object' => sub {
+	my $src = <<'END_PM';
+package OutputClass;
+
+=head2 listing
+
+=head4 OUTPUT
+
+  isa => "Widget"
+
+=cut
+
+sub listing {
+	return [1, 2];
+}
+
+=head2 mapping
+
+=head4 OUTPUT
+
+  isa => "Widget"
+
+=cut
+
+sub mapping {
+	return { a => 1 };
+}
+
+=head2 text
+
+=head4 OUTPUT
+
+  isa => "Widget"
+
+=cut
+
+sub text {
+	return 'hello';
+}
+
+=head2 maker
+
+=head4 OUTPUT
+
+  isa => "Widget"
+
+=cut
+
+sub maker {
+	return bless {}, 'Widget';
+}
+
+1;
+END_PM
+
+	my ($pm) = _make_pm($src, 'OutputClass.pm');
+	my $schemas = App::Test::Generator::SchemaExtractor->new(input_file => $pm)->extract_all(no_write => 1);
+
+	is($schemas->{listing}{output}{type}, 'arrayref', 'the list result is an arrayref');
+	ok(!exists($schemas->{listing}{output}{isa}), 'an arrayref output drops the object isa');
+	is($schemas->{mapping}{output}{type}, 'hashref', 'the map result is a hashref');
+	ok(!exists($schemas->{mapping}{output}{isa}), 'a hashref output drops the object isa');
+	is($schemas->{text}{output}{type}, 'string', 'the text result is a string');
+	ok(!exists($schemas->{text}{output}{isa}), 'a string output drops the object isa');
+	is($schemas->{maker}{output}{type}, 'object', 'the blessed result is an object');
+	is($schemas->{maker}{output}{isa}, 'Widget', 'an object output keeps its isa');
 };
 
 subtest '-d checks mark a parameter as a directory' => sub {

@@ -1,5 +1,41 @@
 Revision history for App-Test-Generator
 
+0.57
+	[Enhancements]
+	- SchemaExtractor reads POD parameter bullet lists (`- name: ...`),
+	  keeping their types, required/optional state, directory/file
+	  semantics and member lists.  A formal Input spec is authoritative:
+	  stray prose =item parameters are ignored unless the spec names them.
+	  Formal input/output specs keep `memberof`, `matches`, output
+	  `optional` and `isa` fields.
+	- Prose member lists accept an `exactly` prefix and marked values that
+	  are also type names (`C<string> or C<integer>`).  POD Input prose
+	  such as "at least one of X or Y is required" and "X or Y+Z required"
+	  gives required_group and alternatives relationships.  Generator
+	  serializes alternatives relationships, and deduplication and YAML
+	  comments format them too.
+	- Code that unpacks `$class`, `$pkg`, `$proto` or `$klass` first marks
+	  a non-constructor routine as a class method, except when a positional
+	  Input table controls the call shape.  A plain `$opts = { @_ }`
+	  hashref unpacking is recognised, and an `on_error` parameter is a
+	  string policy, not a coderef.
+	- A `run` routine that looks up a location with `->geocode` and croaks
+	  when nothing is found is skipped with a reason.  An optional
+	  directory parameter does not make a constructor need a live fixture,
+	  and qualified `croak`, `confess` and `die` calls are recognised.
+	[Bug fixes]
+	- A non-object output drops a documented `isa` class, so arrayref,
+	  hashref and string results no longer fail Return::Set validation.
+	- Generated harnesses put `plan skip_all` in a `BEGIN` block and quote
+	  the skip reason as a Perl string.
+	- Generated harnesses satisfy required_group and alternatives
+	  relationships in the shared filler, use valid documented values in
+	  relationship tests, test each alternative on its own, and generate
+	  the relationship tests once per `generate_tests` pass instead of
+	  once per iteration and field.
+	- Context-aware output validation uses the scalar-context output spec
+	  when the result is not an array.
+
 0.56	Mon Dec 21 02:13:03 PM EST 2026
 	[Enhancements]
 	- bin/run-all-fuzz shows the failure diagnostics of a failing suite and
