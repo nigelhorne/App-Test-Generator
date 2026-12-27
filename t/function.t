@@ -6332,7 +6332,7 @@ subtest 'SchemaExtractor - small predicates are not fooled' => sub {
 	ok(_extractor_sub('_pattern_is_self_contained', 'a\@b'), 'an escaped @ is a character');
 
 	ok($se->_looks_like_iso8601_regex($_), "a timestamp: $_") for ('^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$', '[0-9]{4}[0-9]{2}[0-9]{2}T.*Z');
-	ok(!$se->_looks_like_iso8601_regex($_), 'not a timestamp: ' . ($_ // 'undef')) for (undef, '', '^\d{4}-\d{2}-\d{2}$', '^[A-Za-z]+$', '^T\d{3}Z$');
+	ok(!$se->_looks_like_iso8601_regex($_), 'not a timestamp: ' . ($_ // 'undef')) for (undef, '', '^\d{4}-\d{2}-\d{2}$', '^[A-Za-z]+$', '^T\d{3}Z$', '\\A([0-9]{4})-([0-9]{2})-[0-9]{2}(?:[T ]|\\z)');
 
 	ok($se->_returns_time_list($_), "a time list: $_") for ('localtime(time)', '$utc ? gmtime($t) : localtime($t)');
 	ok(!$se->_returns_time_list($_), 'not one: ' . ($_ // 'undef')) for (undef, '', 'scalar localtime(time)', '(localtime($t))[5]', 'localtime_string($t)', 'strftime("%Y", localtime($t))');

@@ -7607,9 +7607,14 @@ sub _detect_datetime_type {
 		return;
 	}
 
+	# A pass-through guard returns the value unchanged for anything the
+	# pattern rejects, so the pattern names an exception, not a validated
+	# domain.
+	my $passes_through = $code =~ /\breturn\b[^;\n]*\bunless\b[^;\n]*\$$param\s*=~\s*\//;
+
 	# ISO 8601 date pattern.  Checked before the looser date-string match
 	# below, which would otherwise claim a full datetime first.
-	if ($code =~ /\$$param\s*=~\s*\/([^\/]+)\//) {
+	if (!$passes_through && $code =~ /\$$param\s*=~\s*\/([^\/]+)\//) {
 		my $regex = $1;
 		if ($self->_looks_like_iso8601_regex($regex)) {
 			$p->{type} = 'string';
@@ -7621,7 +7626,7 @@ sub _detect_datetime_type {
 	}
 
 	# String date/time patterns via regex matching
-	if ($code =~ /\$$param\s*=~\s*\/.*?\\d\{4\}.*?\\d\{2\}.*?\\d\{2\}/) {
+	if (!$passes_through && $code =~ /\$$param\s*=~\s*\/.*?\\d\{4\}.*?\\d\{2\}.*?\\d\{2\}/) {
 		$p->{type} = 'string';
 		$p->{semantic} = 'date_string';
 		$p->{format} = 'YYYY-MM-DD or similar';
@@ -7669,7 +7674,7 @@ sub _detect_datetime_type {
 sub _looks_like_iso8601_regex {
 	my ($self, $regex) = @_;
 
-	return 0 unless defined $regex && $regex =~ /[Tt]/ && $regex =~ /[Zz]/;
+	return 0 unless defined $regex && $regex =~ /[Tt]/ && $regex =~ /(?<!\\)[Zz]/;
 
 	my $digit = qr/(?:\\d|\[0-9\])/;
 	my $year  = qr/(?:$digit\s*\{\s*4\s*\}|$digit$digit$digit$digit)/;

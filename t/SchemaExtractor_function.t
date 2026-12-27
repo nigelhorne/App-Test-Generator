@@ -924,6 +924,15 @@ subtest '_detect_datetime_type() detects ISO 8601 from a date-shaped regex' => s
 	ok($p{matches}, 'has matches pattern');
 };
 
+subtest '_detect_datetime_type() ignores a pass-through date regex' => sub {
+	my $e = _extractor();
+	my %p;
+	$e->_detect_datetime_type(\%p, 'value',
+		'return $value unless $value =~ /\\A([0-9]{4})-([0-9]{2})-[0-9]{2}(?:[T ]|\\z)/;');
+	ok(!exists $p{semantic}, 'no date semantic type invented');
+	ok(!exists $p{matches}, 'no matches constraint invented');
+};
+
 subtest '_detect_datetime_type() detects UNIX timestamp from numeric range' => sub {
 	my $e = _extractor();
 	my %p;

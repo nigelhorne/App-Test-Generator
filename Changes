@@ -1,5 +1,13 @@
 Revision history for App-Test-Generator
 
+0.58
+	[Bug fixes]
+	- A date regex used only in a pass-through guard (`return $value
+	  unless $value =~ /.../`) no longer gives the parameter an ISO 8601
+	  or date-string semantic, so the generated harness does not expect
+	  non-matching values to die.  An escaped `\z` is not read as a
+	  literal `Z` when recognising an ISO 8601 pattern.
+
 0.57	Tue Dec 22 04:06:34 PM EST 2026
 	[Enhancements]
 	- SchemaExtractor reads POD parameter bullet lists (`- name: ...`),
