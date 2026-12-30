@@ -2,6 +2,9 @@ Revision history for App-Test-Generator
 
 0.58
 	[Bug fixes]
+	- A constructor that connects a database and keeps the handle on the
+	  object is not reported as leaking a file descriptor
+	  (Mail::DMARC::Reporter->new).
 	- A date regex used only in a pass-through guard (`return $value
 	  unless $value =~ /.../`) no longer gives the parameter an ISO 8601
 	  or date-string semantic, so the generated harness does not expect

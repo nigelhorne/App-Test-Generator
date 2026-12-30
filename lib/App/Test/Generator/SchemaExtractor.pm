@@ -12408,6 +12408,10 @@ sub _keeps_database_handle
 	return 1 if(($body =~ /\$self\s*->\s*\{_sqlite_cache\}\s*=\s*\{/s)
 		&& ($body =~ /\bdbh\s*=>/));
 
+	# A constructor that connects a database and keeps the handle on the
+	# object holds a descriptor by design (Mail::DMARC::Reporter::new).
+	return 1 if($body =~ /\$self\s*->\s*\{[^}]+\}\s*=\s*(?:[A-Za-z_]\w*::)*DBI\s*->\s*connect\s*\(/s);
+
 	# A routine that queries the documented SQLite cache reaches it through
 	# the cache path, whose first call builds it and keeps the handle.
 	return 1 if(($pod =~ /\b(?:SQLite\s+)?cache/i)

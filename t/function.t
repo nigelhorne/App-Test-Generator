@@ -6343,7 +6343,8 @@ subtest 'SchemaExtractor - small predicates are not fooled' => sub {
 	);
 
 	ok(_extractor_sub('_keeps_database_handle', 'return { dbh => $dbh };', 'Returns the dbh.'), 'a documented handle');
-	ok(!_extractor_sub('_keeps_database_handle', @{$_}), 'no handle is kept') for ([ undef, '' ], [ 'return { dbh => $dbh };', '' ], [ 'return 1;', 'The SQLite cache' ]);
+	ok(_extractor_sub('_keeps_database_handle', q{$self->{_dbh} = DBI->connect($dsn); return $self;}, ''), 'a handle stored on the object');
+	ok(!_extractor_sub('_keeps_database_handle', @{$_}), 'no handle is kept') for ([ undef, '' ], [ 'return { dbh => $dbh };', '' ], [ 'return 1;', 'The SQLite cache' ], [ 'my $dbh = DBI->connect($dsn); return $dbh;', '' ]);
 
 	is(_extractor_sub('_undigitised', '1_000'), 1000, '1_000');
 	is(_extractor_sub('_undigitised', undef), undef, 'undef');
